@@ -10,7 +10,7 @@
     "serve": "node support/serve-build.js"
   },
   "devDependencies": {
-    "@playwright/test": "1.64.0",
-    "playwright-ctrf-json-reporter": "0.2.0"
+    "@playwright/test": "1.65.1",
+    "playwright-ctrf-json-reporter": "0.3.0"
   }
 }
