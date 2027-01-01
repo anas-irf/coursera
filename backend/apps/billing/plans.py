@@ -49,7 +49,7 @@ DEFAULTS = {
         price=Decimal('49.99')),
     'yearly': Offer(
         cycle='yearly', id='yearly', name='Coursera Plus Annual',
-        description='Access to all Plus courses with annual billing (Save 20%)',
+        description='Access to all Plus courses with annual billing',
         price=Decimal('399.99')),
 }
 
