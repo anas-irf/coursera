@@ -237,4 +237,5 @@ def demo_new_student(request):
     The demo student is a Plus member with a history.  This one starts from nothing, so a visitor
     can enrol in a first course and go through the checkout.
     """
-    return _signed_in(request, services.create_visitor())
+    with transaction.atomic():      # the reset of the demo cannot come between the account and its session
+        return _signed_in(request, services.create_visitor())

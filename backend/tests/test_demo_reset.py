@@ -11,6 +11,7 @@ import pytest
 from django.db import OperationalError, connection, transaction
 
 import factories as f
+from apps.accounts import services
 from apps.seeding import reset
 
 pytestmark = [
@@ -116,3 +117,21 @@ def test_a_demo_button_pressed_during_the_reset_waits_for_the_new_data(api, sett
     assert r.status_code == 200
     assert (r.json()['user']['uuid'] == str(account.uuid)) is (button == 'login')
     assert api.get('/api/v1/auth/profile/').status_code == 200
+
+
+def test_the_reset_does_not_come_between_a_new_student_and_their_session(api, settings, visitor, monkeypatch):
+    settings.DEMO_MODE = True
+    record_login, held_back = services.record_login, []
+
+    def start_a_reset():
+        with transaction.atomic():
+            reset._hold_writers(patience=0)
+
+    def record_login_while_a_reset_starts(*args):
+        held_back.append(visitor(start_a_reset).exception())
+        record_login(*args)
+
+    monkeypatch.setattr(services, 'record_login', record_login_while_a_reset_starts)
+
+    assert api.post('/api/v1/auth/demo/new-student/').status_code == 200
+    assert isinstance(held_back[0], OperationalError)
