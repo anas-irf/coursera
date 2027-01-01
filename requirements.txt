@@ -1,0 +1,2 @@
+# Heroku looks for the requirements in the root of the repository; the list is kept in backend/.
+-r backend/requirements.txt

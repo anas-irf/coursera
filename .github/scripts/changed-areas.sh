@@ -17,7 +17,7 @@ fi
 
 touches() {
   [ "$files" = "ALL" ] && return 0
-  printf '%s\n' "$files" | grep -Eq "$1"
+  grep -Eq "$1" <<<"$files"
 }
 
 PIPELINE='^\.github/(workflows/ci\.yml|actions/|scripts/|matchers/)'

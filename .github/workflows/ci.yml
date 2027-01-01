@@ -15,7 +15,8 @@ permissions:
 
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # a run on `main` may be releasing the live demo: the next one waits for it
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   PIP_DISABLE_PIP_VERSION_CHECK: "1"
@@ -837,3 +838,60 @@ jobs:
             echo "::error::at least one job failed or was cancelled"
             exit 1
           fi
+
+  # ------------------------------------------------------------------------- deploy
+  # The live demo (docs/DEPLOYMENT.md): the API on Heroku first, then the app on Cloudflare, so that
+  # a new page never talks to an old API. Only `main`, only after the gate, and only once the
+  # variable DEPLOY_ENABLED is "true". The environment holds the tokens and is limited to `main`.
+  deploy:
+    name: Deploy the live demo
+    needs: gate
+    # without !cancelled() a job that was skipped on purpose (dependency-review) would skip this one
+    if: >-
+      !cancelled() && needs.gate.result == 'success'
+      && github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: production
+      url: ${{ vars.SITE_URL }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0          # Heroku refuses a commit without its history
+          persist-credentials: false
+
+      - name: Set up the frontend
+        uses: ./.github/actions/setup-frontend
+
+      # both before the first release: what fails here has released nothing
+      - name: Build the app for one address (frontend/.env.production)
+        working-directory: frontend
+        run: pnpm run build
+
+      - name: Install the deploy tool of the Worker
+        working-directory: frontend/worker
+        run: pnpm install --frozen-lockfile
+
+      - name: Release the API on Heroku
+        env:
+          HEROKU_APP: coursera-lms
+          HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
+        run: bash .github/scripts/deploy-heroku.sh
+
+      - name: Release the app on Cloudflare
+        working-directory: frontend/worker
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: pnpm run deploy
+
+      - name: The live site answers
+        env:
+          SITE_URL: ${{ vars.SITE_URL }}
+        run: |
+          check() { curl -fsS --retry 12 --retry-delay 5 --retry-all-errors --max-time 30 "${SITE_URL}$1"; }
+          page="$(check /)"
+          grep -q '<div id="root">' <<<"$page"
+          check /api/v1/auth/demo/ | jq -e '.enabled and (.accounts | length == 3)'

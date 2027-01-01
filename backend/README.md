@@ -40,16 +40,19 @@ python manage.py runserver                                   # HTTP and WebSocke
 `DEMO_MODE` (on by default in development, off in production) turns the login page into a demo: it offers a
 one-click sign-in to `demo.student@`, `demo.instructor@` and `demo.admin@example.com`
 (`GET /api/v1/auth/demo/`, `POST /api/v1/auth/demo/login/`), and those three accounts keep their password so
-that every visitor can use them. A demo deployment sets `DEMO_MODE=True`, which also installs the seeding
-tools, and fills its database once:
+that every visitor can use them. `POST /api/v1/auth/demo/new-student/` makes a student with an invented name and
+no password for a visitor who wants to start from nothing. A demo deployment sets `DEMO_MODE=True`, which also
+installs the seeding tools and closes sign-up (`SIGNUP_OPEN`), and fills its database once:
 
 ```bash
 DJANGO_SETTINGS_MODULE=config.settings.prod python manage.py migrate
 DJANGO_SETTINGS_MODULE=config.settings.prod python manage.py seed_dev --force   # --reset --force to start over
 ```
 
-`SERVE_MEDIA=True` lets Django serve `/media/` (the course pictures the seed draws) with `DEBUG` off, for a
-demo that runs as a single process; a real deployment serves that folder from its proxy or object storage.
+`--reset` also removes the students made for visitors. It runs in one transaction with the seed, so a visitor
+never sees an empty site. `SERVE_MEDIA=True` lets Django serve `/media/` (the course pictures the seed draws)
+with `DEBUG` off, for a demo that runs as a single process; a real deployment serves that folder from its proxy
+or keeps it in object storage (`R2_BUCKET`). The live demo: [`../docs/DEPLOYMENT.md`](../docs/DEPLOYMENT.md).
 
 Management commands worth knowing:
 
