@@ -1,6 +1,6 @@
 # Coursera clone
 
-[![CI](https://github.com/anas-irfan786/coursera/actions/workflows/ci.yml/badge.svg)](https://github.com/anas-irfan786/coursera/actions/workflows/ci.yml)
+[![CI](https://github.com/anas-irf/coursera/actions/workflows/ci.yml/badge.svg)](https://github.com/anas-irf/coursera/actions/workflows/ci.yml)
 
 A full-stack learning platform with three roles, each with its own workspace:
 
