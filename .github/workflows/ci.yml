@@ -733,9 +733,13 @@ jobs:
       #   CVE-2026-106454  Twisted, ReDoS in the IMAP server (twisted.mail.imap4). Nothing here serves
       #                    IMAP: Daphne uses Twisted for HTTP and WebSockets. Fixed upstream in
       #                    twisted/twisted#12788, not released yet.
+      #   CVE-2026-137940  Pillow, a crash in ImageMath (an integer division of a crafted TIFF). Nothing
+      #                    here uses ImageMath: uploads are only opened and verified. No release fixes it.
       - name: Known vulnerabilities of the pinned requirements
         working-directory: backend
-        run: pip-audit -r requirements.txt --strict --progress-spinner off --ignore-vuln CVE-2026-106454
+        run: >-
+          pip-audit -r requirements.txt --strict --progress-spinner off
+          --ignore-vuln CVE-2026-106454 --ignore-vuln CVE-2026-137940
 
       - name: Static security analysis (medium and up)
         working-directory: backend
