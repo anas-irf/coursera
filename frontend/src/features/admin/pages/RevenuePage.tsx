@@ -290,8 +290,8 @@ const RevenuePage = () => {
       </div>
 
       <Callout tone="neutral">
-        A month's figures come from the revenue ledger, written when the instructors' earnings are calculated. A month
-        without a ledger entry yet shows the Plus payments received in it.
+        A closed month keeps the figures of the revenue ledger, written when the instructors' earnings are calculated.
+        Until then every new Plus payment counts at once.
       </Callout>
     </div>
   );

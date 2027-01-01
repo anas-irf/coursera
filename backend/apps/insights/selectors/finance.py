@@ -3,7 +3,9 @@
 A month that has been calculated has a revenue pool (``CourseraRevenuePool``, the ledger): its
 gross revenue and the instructors' pool are what was recorded and frozen then.  A month without
 one (the current month, before ``calculate_earnings`` ran) is read live: the completed Plus
-payments of the month and the earning rows written for it so far.
+payments of the month and the earning rows written for it so far.  A pool that is not frozen yet
+(the demo data has one for the current month) is as old as its last change: what was paid since
+then counts on top.
 """
 from django.conf import settings
 from django.db.models import Count, Sum
@@ -14,6 +16,7 @@ from apps.billing import selectors as billing
 from apps.billing.models import (
     CourseraRevenuePool, InstructorEarning, StudentPlusPayment, StudentPlusSubscription,
 )
+from apps.billing.services.earnings import plus_revenue
 from apps.courses.models import Course
 
 from .analytics import by_month, money, month_row, month_starts
@@ -46,10 +49,13 @@ def revenue(months=6, *, now=None):
     monthly = []
     for start in starts:
         pool = ledger.get(start)
-        if pool is not None:
+        if pool is None:
+            gross, share, source = paid.get(start) or 0, earned.get(start) or 0, 'live'
+        elif pool.is_distributed:
             gross, share, source = pool.total_subscription_revenue, pool.instructor_pool, 'ledger'
         else:
-            gross, share, source = paid.get(start) or 0, earned.get(start) or 0, 'live'
+            gross = pool.total_subscription_revenue + plus_revenue(start, since=pool.updated_at)
+            share, source = pool.instructor_pool, 'live'
         monthly.append(month_row(
             start, gross=money(gross), instructor_share=money(share),
             platform_share=money(max(gross - share, 0)), payments=payments.get(start, 0),

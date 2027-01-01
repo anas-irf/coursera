@@ -6,6 +6,8 @@ few dollars.  The platform has many more learners than the seed's cast, so the r
 written here are narrative: one row per Plus course and month in the shape the
 earnings screens read, paid for the older months, pending for the last two, and
 each month's pool is exactly what its rows add up to.  Only Plus courses earn.
+The pools of the pending months stay open (``is_distributed``), so what is paid
+after the seed counts in the revenue of the running month.
 """
 import random
 from datetime import UTC, datetime, time, timedelta

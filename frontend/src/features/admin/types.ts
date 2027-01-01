@@ -104,7 +104,7 @@ export interface RejectResult {
 /** How many months the revenue screen covers. */
 export type RevenueMonths = 6 | 12;
 
-/** Where a month's figures come from: its revenue pool (the ledger) or its live payments. */
+/** Whether a month's figures are final (`ledger`, its closed revenue pool) or move with every payment (`live`). */
 export type RevenueSource = 'ledger' | 'live';
 
 export interface RevenueSummary {

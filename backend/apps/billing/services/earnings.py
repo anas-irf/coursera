@@ -32,12 +32,14 @@ def next_month(month):
     return (month_start(month) + timedelta(days=32)).replace(day=1)
 
 
-def plus_revenue(month):
-    """What students paid for Coursera Plus in the month (completed payments only)."""
+def plus_revenue(month, *, since=None):
+    """What students paid for Coursera Plus in the month (completed payments only), or only after ``since``."""
     start, end = month_start(month), next_month(month)
-    total = StudentPlusPayment.objects.filter(
-        status='completed', payment_date__date__gte=start, payment_date__date__lt=end,
-    ).aggregate(total=Sum('amount'))['total']
+    payments = StudentPlusPayment.objects.filter(
+        status='completed', payment_date__date__gte=start, payment_date__date__lt=end)
+    if since is not None:
+        payments = payments.filter(payment_date__gt=since)
+    total = payments.aggregate(total=Sum('amount'))['total']
     return (total or Decimal('0')).quantize(CENT)
 
 
