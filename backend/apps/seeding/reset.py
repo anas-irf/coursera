@@ -7,6 +7,7 @@ files that were uploaded.  Reference data (categories, languages) stays, and the
 the name and price back an administrator may have changed.  Revenue pools of the months the
 removed earnings belonged to go with them.
 """
+import logging
 from functools import partial
 
 from django.core.files.storage import default_storage
@@ -15,25 +16,51 @@ from django.db.models import Q
 
 from apps.accounts.models import User
 from apps.accounts.services import VISITOR_DOMAIN
-from apps.assessments.models import AssignmentSubmission
+from apps.assessments.models import Assignment, AssignmentSubmission
 from apps.billing import plans
 from apps.billing.models import CourseraRevenuePool, InstructorEarning
 from apps.billing.services import pricing
 from apps.certificates.models import Certificate
+from apps.content.models import Reading, Subtitle, VideoContent
 from apps.courses.models import Course
 from apps.learning.models import Enrollment
 from apps.notifications.models import Notification
 
 from .data.people import EMAILS
 
+logger = logging.getLogger(__name__)
+
+# the uploads of a course: the model, its file field and the way from there to the course
+UPLOADS = (
+    (Course, 'thumbnail', 'pk'),
+    (VideoContent, 'video_file', 'lecture__section__course'),
+    (Subtitle, 'file', 'video__lecture__section__course'),
+    (Reading, 'file', 'lecture__section__course'),
+    (Assignment, 'attachment', 'course'),
+    (AssignmentSubmission, 'submission_file', 'assignment__course'),
+)
+
+
+def _uploads(courses, users):
+    """The names of the files that were uploaded to ``courses``, and of what ``users`` handed in."""
+    names = {name for model, field, course in UPLOADS
+             for name in model.objects.filter(**{f'{course}__in': courses}).values_list(field, flat=True)}
+    names.update(AssignmentSubmission.objects.filter(student__in=users).values_list('submission_file', flat=True))
+    return names - {'', None}
+
 
 def _delete_files(names):
-    """Delete the files no row points at: a seed that followed the reset may have written some again."""
-    in_use = {*Course.objects.filter(thumbnail__in=names).values_list('thumbnail', flat=True),
-              *AssignmentSubmission.objects.filter(submission_file__in=names)
-              .values_list('submission_file', flat=True)}
-    for name in set(names) - in_use:
-        default_storage.delete(name)
+    """Delete the files no row points at: a seed that followed the reset may have written some again.
+
+    The rows are gone by now, so a file that cannot be deleted is logged and the others still go.
+    """
+    in_use = {name for model, field, _ in UPLOADS
+              for name in model.objects.filter(**{f'{field}__in': names}).values_list(field, flat=True)}
+    for name in names - in_use:
+        try:
+            default_storage.delete(name)
+        except Exception:
+            logger.exception('The file %s of a removed row could not be deleted', name)
 
 
 @transaction.atomic
@@ -57,10 +84,7 @@ def reset():
     notifications = Notification.objects.filter(object_id__in=subjects).count()
     Notification.objects.filter(object_id__in=subjects).delete()
 
-    files = list(courses.exclude(thumbnail='').values_list('thumbnail', flat=True))
-    files += list(AssignmentSubmission.objects
-                  .filter(Q(student__in=users) | Q(assignment__course__in=courses))
-                  .exclude(submission_file='').values_list('submission_file', flat=True))
+    files = _uploads(courses, users)
 
     # a monthly pool is derived from the earnings of that month
     pool_months = set(InstructorEarning.objects.filter(instructor__in=users).values_list('month', flat=True))

@@ -121,8 +121,8 @@ Needs the [Heroku CLI](https://devcenter.heroku.com/articles/heroku-cli), signed
    cd backend && python manage.py seed_dev --reset --force && python manage.py flushexpiredtokens
    ```
 
-7. **The clean-up of videos.** The reset deletes the files of what it removes; this rule is the safety net for
-   the largest ones. The seeded courses keep nothing in this folder.
+7. **The clean-up of videos.** The reset deletes the files of what it removes. This rule gets those that a visitor
+   replaced or deleted before that, which no row points at any more. The seeded courses keep nothing in this folder.
 
    ```bash
    cd frontend/worker
