@@ -74,7 +74,8 @@ and `ThemePicker` (account settings) are the two controls.
   `space-y-6`.
 * Figures first: a row of `StatCard`s in `grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4`.
 * Two columns where there is a list and its detail, or a main column and a side column:
-  `grid gap-6 lg:grid-cols-3` with the main part `lg:col-span-2`. Everything is one column below `lg`.
+  `grid grid-cols-1 gap-6 lg:grid-cols-3` with the main part `lg:col-span-2`. Everything is one column below
+  `lg`, and `grid-cols-1` keeps it as wide as the screen: without it the widest table stretches the page.
 * Toolbars (search, filters, sort) sit in a `flex flex-col gap-3 sm:flex-row` row; filters that
   switch views are `Tabs`, filters that narrow a list are `Select`s with a visible or screen-reader label.
 * Lists of things are cards in `grid gap-4 sm:grid-cols-2 xl:grid-cols-3`; tabular data is a `Table`
@@ -86,7 +87,7 @@ and `ThemePicker` (account settings) are the two controls.
 ## Responsive and accessible
 
 * Mobile first. Nothing may scroll the page sideways: wide content (tables, code) scrolls inside
-  its own box.
+  its own box. `e2e/specs/phone.spec.js` opens every page at the width of a small phone.
 * Dialogs are bottom sheets on a phone and centred panels from `sm` up; their buttons stack.
 * Touch targets are at least 32 px; icon-only buttons have a label (`IconButton`).
 * Text and its background keep a WCAG AA contrast in both themes (the token values were chosen for it).

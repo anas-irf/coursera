@@ -98,8 +98,9 @@ Needs the [Heroku CLI](https://devcenter.heroku.com/articles/heroku-cli), signed
 
 4. **Stripe, in test mode** (optional). Add a webhook for `https://<site>/api/payments/stripe/webhook/` with the
    events `checkout.session.completed`, `invoice.payment_succeeded`, `invoice.payment_failed`,
-   `customer.subscription.updated` and `customer.subscription.deleted`. Set `STRIPE_WEBHOOK_SECRET` first and
-   `STRIPE_SECRET_KEY` second: with a key but no webhook secret the API refuses to start.
+   `customer.subscription.updated` and `customer.subscription.deleted`, in the payload style **Snapshot**: the
+   style *Thin*, which Stripe suggests, leaves out the object that the API reads. Set `STRIPE_WEBHOOK_SECRET`
+   first and `STRIPE_SECRET_KEY` second: with a key but no webhook secret the API refuses to start.
 
 5. **The API and its data.** Every release migrates the database before it goes live (`Procfile`).
 
@@ -110,7 +111,9 @@ Needs the [Heroku CLI](https://devcenter.heroku.com/articles/heroku-cli), signed
    ```
 
 6. **The daily reset**, which undoes what visitors changed and removes their accounts. It runs in one
-   transaction: nobody sees an empty site, and a reset that fails changes nothing.
+   transaction: nobody sees an empty site, and a reset that fails changes nothing. In the half minute it takes
+   the site can be read; what writes, a demo button for example, waits for the end. Whoever was signed in signs
+   in again. Jobs can only be added on the page that the second command opens.
 
    ```bash
    heroku addons:create scheduler:standard -a coursera-lms
@@ -136,9 +139,9 @@ Needs the [Heroku CLI](https://devcenter.heroku.com/articles/heroku-cli), signed
 switched on once, on GitHub:
 
 1. *Settings, Environments*: an environment `production`, with `main` as the only deployment branch and the
-   secrets `HEROKU_API_KEY` (from `heroku authorizations:create`), `CLOUDFLARE_ACCOUNT_ID` and
-   `CLOUDFLARE_API_TOKEN` (an account token with *Workers Scripts: Edit*). Both tokens reach more than this
-   project, which is why only `main` gets them.
+   secrets `HEROKU_API_KEY` (from `heroku authorizations:create`; the scope `write-protected` is not enough to
+   push), `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` (an account token with *Workers Scripts: Edit*).
+   Both tokens reach more than this project, which is why only `main` gets them.
 2. *Settings, Secrets and variables, Actions, Variables*: `SITE_URL` (`https://<site>`) and `DEPLOY_ENABLED`
    (`true`; anything else stops the releases).
 

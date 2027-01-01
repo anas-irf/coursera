@@ -57,7 +57,7 @@ const MonthlyCharts = ({ data }: ChartsProps) => {
   const hasEarnings = data.monthly.some((month) => month.earnings > 0);
 
   return (
-    <div className="grid gap-6 lg:grid-cols-2">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
       <Card>
         <CardHeader title="Enrollments and completions" description="Per month" icon={BarChart3} plain />
         <CardBody>
@@ -345,7 +345,7 @@ const InstructorAnalyticsPage = () => {
 
         <MonthlyCharts data={data} />
 
-        <div className="grid gap-6 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           <ProgressDistribution data={data} />
           <CourseTable data={data} />
         </div>

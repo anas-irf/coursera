@@ -2,6 +2,7 @@
 
 from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model
+from django.db import transaction
 from rest_framework import status
 from rest_framework.decorators import (
     api_view, authentication_classes, permission_classes, throttle_classes,
@@ -222,7 +223,8 @@ def demo_login(request):
         raise NotFound('Demo sign-in is not available.')
     serializer = DemoLoginSerializer(data=object_body(request))
     serializer.is_valid(raise_exception=True)
-    return _signed_in(request, services.demo_user(serializer.validated_data['role']))
+    with transaction.atomic():      # the account stays locked until its session is written
+        return _signed_in(request, services.demo_user(serializer.validated_data['role']))
 
 
 @api_view(['POST'])
@@ -235,4 +237,5 @@ def demo_new_student(request):
     The demo student is a Plus member with a history.  This one starts from nothing, so a visitor
     can enrol in a first course and go through the checkout.
     """
-    return _signed_in(request, services.create_visitor())
+    with transaction.atomic():      # the reset of the demo cannot come between the account and its session
+        return _signed_in(request, services.create_visitor())

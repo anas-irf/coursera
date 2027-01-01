@@ -588,6 +588,22 @@ def test_the_admin_screens_are_populated(world, auth_client):
 
 
 @pytest.mark.django_db
+def test_what_a_visitor_pays_counts_in_the_revenue_at_once(world, auth_client):
+    revenue = '/api/v1/insights/admin/revenue/'
+    before = api_get(auth_client, 'demo.admin@example.com', revenue)
+
+    subscription = f.give_plus(f.make_student(), plan='yearly')
+    f.StudentPlusPayment.objects.create(subscription=subscription, amount='399.99', status='completed')
+    after = api_get(auth_client, 'demo.admin@example.com', revenue)
+
+    for figure in ('gross_revenue', 'platform_share', 'this_month'):
+        assert after['summary'][figure] - before['summary'][figure] == pytest.approx(399.99), figure
+    assert after['monthly'][-1]['source'] == 'live'
+    assert after['monthly'][-1]['gross'] - before['monthly'][-1]['gross'] == pytest.approx(399.99)
+    assert after['monthly'][:-1] == before['monthly'][:-1]
+
+
+@pytest.mark.django_db
 def test_the_demo_instructor_has_learners_in_both_published_courses(world):
     """The instructor of the one-click demo sign-in shows a lively dashboard and analytics page."""
     demo = f.User.objects.get(email='demo.instructor@example.com')

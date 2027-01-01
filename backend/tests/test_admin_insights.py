@@ -1,7 +1,7 @@
 """The administrator's revenue page, reports and platform overview."""
 import csv
 import io
-from datetime import datetime, time
+from datetime import datetime, time, timedelta
 from decimal import Decimal
 
 import pytest
@@ -77,6 +77,26 @@ def test_a_month_with_a_pool_comes_from_the_ledger_and_the_current_one_is_live(a
     assert current['source'] == 'live'
     assert (current['gross'], current['instructor_share'], current['platform_share']) == (49.99, 20.0, 29.99)
     assert current['payments'] == 1 and current['new_members'] == 4
+
+
+def test_what_is_paid_after_a_pool_was_recorded_counts_until_the_month_is_closed(auth_client, admin, money_world):
+    m, *_ = money_world['subscriptions']
+    recorded = timezone.now()
+    pool = f.CourseraRevenuePool.objects.create(month=month_start(), total_subscription_revenue=Decimal('500.00'),
+                                                instructor_pool=Decimal('200.00'))
+    f.CourseraRevenuePool.objects.filter(pk=pool.pk).update(updated_at=recorded)
+    pay(m, '49.99', when=recorded)                                                  # part of the recorded 500.00
+    pay(m, '399.99', when=recorded + timedelta(microseconds=1))
+    pay(m, '49.99', when=recorded + timedelta(microseconds=1), status='failed')
+
+    def current():
+        row = auth_client(admin).get(REVENUE).json()['monthly'][-1]
+        return row['gross'], row['instructor_share'], row['platform_share'], row['source']
+
+    assert current() == (899.99, 200.0, 699.99, 'live')
+
+    f.CourseraRevenuePool.objects.filter(pk=pool.pk).update(is_distributed=True)
+    assert current() == (500.0, 200.0, 300.0, 'ledger')
 
 
 def test_the_summary_adds_up_the_months_and_counts_the_members(auth_client, admin, money_world):

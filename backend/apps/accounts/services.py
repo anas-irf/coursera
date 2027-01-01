@@ -165,9 +165,15 @@ def demo_users():
 
 
 def demo_user(role):
-    """The demo account of ``role``; 404 when demo mode is off or the account cannot sign in."""
-    for candidate_role, user in demo_users():
-        if candidate_role == role:
+    """The demo account of ``role``, locked until the transaction of its sign-in ends.
+
+    404 when demo mode is off or the account cannot sign in.  The lock is for ``seed_dev --reset``,
+    which replaces the accounts: a sign-in that comes meanwhile waits here and gets the new one.
+    """
+    if settings.DEMO_MODE:
+        user = User.objects.select_for_update(no_key=True).filter(
+            email=settings.DEMO_ACCOUNTS.get(role), is_active=True).first()
+        if user is not None:
             return user
     raise NotFound('Demo sign-in is not available.')
 
