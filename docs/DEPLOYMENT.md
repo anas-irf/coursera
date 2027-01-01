@@ -67,10 +67,13 @@ Needs the [Heroku CLI](https://devcenter.heroku.com/articles/heroku-cli), signed
 
    ```bash
    (cd frontend/worker && pnpm install && pnpm exec wrangler login)
-   (cd frontend/worker && pnpm exec wrangler r2 bucket create learning-platform-media)
+   (cd frontend/worker && pnpm exec wrangler r2 bucket create learning-platform-media --location enam)
    heroku buildpacks:set heroku/python -a coursera-lms
    heroku addons:create heroku-postgresql:essential-0 -a coursera-lms -- --version=18
    ```
+
+   `enam` is eastern North America, where Heroku's US region is. Without it the bucket is made near the person
+   who runs the command, and every upload travels there.
 
 2. **The app and the Worker.** The output names the address of the site. Nobody can sign in there until the API
    runs (step 5).
