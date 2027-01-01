@@ -39,6 +39,24 @@ const PLAN_LABEL = { monthly: 'Monthly', yearly: 'Annual' } as const;
 /** Whole dollars on an axis: "$1.2k" from a thousand up. */
 const axisMoney = (value: number): string => (value >= 1000 ? `$${(value / 1000).toFixed(1)}k` : `$${Math.round(value)}`);
 
+interface MonthTickProps {
+  /** The month that is still running, by its label. */
+  running?: string;
+  color: string;
+  /** Where the chart draws the label, and which one. */
+  x?: number;
+  y?: number;
+  payload?: { value: string };
+}
+
+/** A month below its bar. The running one says on a second line that it is not over, which fits a phone. */
+const MonthTick = ({ running, color, x, y, payload }: MonthTickProps) => (
+  <text x={x} y={y} textAnchor="middle" fill={color} fontSize={11}>
+    <tspan x={x} dy="0.71em">{payload?.value}</tspan>
+    {payload?.value === running && <tspan x={x} dy="1.2em">so far</tspan>}
+  </text>
+);
+
 const RevenuePage = () => {
   const [months, setMonths] = useState<RevenueMonths>(6);
   const query = useRevenue(months);
@@ -79,13 +97,9 @@ const RevenuePage = () => {
 
   const { summary, monthly, subscriptions, plans, top_courses: topCourses, recent_payments: payments } = query.data;
   const share = query.data.revenue_share_percent;
-  // the month that is still running is not over: it says so
   const now = new Date();
   const current = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-  const chartRows = monthly.map((row) => ({
-    ...row,
-    label: row.month === current && row.source === 'live' ? `${row.label} (so far)` : row.label,
-  }));
+  const running = monthly.find((row) => row.month === current && row.source === 'live')?.label;
   const membershipTotal = subscriptions.active + subscriptions.cancelled + subscriptions.lapsed;
   const memberships: Array<{ label: string; value: number; tone: 'success' | 'warning' | 'danger'; hint: string }> = [
     { label: 'Active', value: subscriptions.active, tone: 'success', hint: 'renewing' },
@@ -140,9 +154,14 @@ const RevenuePage = () => {
               <>
                 <div className="h-72">
                   <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={chartRows} margin={{ top: 8, right: 4, left: -8, bottom: 0 }}>
+                    <BarChart data={monthly} margin={{ top: 8, right: 8, left: -8, bottom: 0 }}>
                       <CartesianGrid stroke={chart.grid} strokeDasharray="3 3" vertical={false} />
-                      <XAxis dataKey="label" {...axisProps(chart)} interval={0} tick={{ fill: chart.axis, fontSize: 11 }} />
+                      <XAxis
+                        dataKey="label"
+                        {...axisProps(chart)}
+                        height={36}
+                        tick={<MonthTick running={running} color={chart.axis} />}
+                      />
                       <YAxis {...axisProps(chart)} width={56} tickFormatter={axisMoney} />
                       <Tooltip cursor={{ fill: chart.grid, opacity: 0.4 }} content={<ChartTooltip format={formatMoney} />} />
                       <Bar dataKey="platform_share" name="Platform" stackId="revenue" fill={chart.series[0]} maxBarSize={44} />
