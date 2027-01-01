@@ -18,7 +18,7 @@ django-storages[s3]==1.14.6
 boto3==1.45.8
 
 # Payments
-stripe==11.6.0
+stripe==17.2.0
 
 # Other
 Pillow==13.0.0
