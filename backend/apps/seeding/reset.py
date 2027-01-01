@@ -8,10 +8,11 @@ the name and price back an administrator may have changed.  Revenue pools of the
 removed earnings belonged to go with them.
 """
 import logging
+import time
 from functools import partial
 
 from django.core.files.storage import default_storage
-from django.db import transaction
+from django.db import OperationalError, connection, transaction
 from django.db.models import Q
 
 from apps.accounts.models import User
@@ -63,6 +64,30 @@ def _delete_files(names):
             logger.exception('The file %s of a removed row could not be deleted', name)
 
 
+def _hold_writers(patience=60):
+    """Let whoever writes wait for the end of this transaction; reading goes on, with the old data.
+
+    The site stays open during a reset.  A row that a visitor adds to something that is just being
+    deleted (a sign-in adds one to the account) would make PostgreSQL refuse the whole run in the end.
+    The locks are taken in a moment when nobody else is writing (the search for one ends after
+    ``patience`` seconds): waiting for somebody while holding a part of them could block both.
+    """
+    if connection.vendor != 'postgresql':
+        return      # SQLite has one writer at a time
+    tables = connection.introspection.django_table_names(only_existing=True, include_views=False)
+    lock = f"LOCK TABLE {', '.join(map(connection.ops.quote_name, tables))} IN EXCLUSIVE MODE NOWAIT"
+    give_up = time.monotonic() + patience
+    while True:
+        try:
+            with transaction.atomic(), connection.cursor() as cursor:
+                cursor.execute(lock)
+            return
+        except OperationalError:
+            if time.monotonic() >= give_up:
+                raise
+            time.sleep(0.02)
+
+
 @transaction.atomic
 def reset():
     """Delete the seeded rows; returns ``{'users': n, 'courses': n, ...}``.
@@ -70,6 +95,7 @@ def reset():
     The files go once the transaction is committed: a run that fails rolls the rows back, and they
     must still find their files.
     """
+    _hold_writers()
     users = User.objects.filter(Q(email__in=EMAILS) | Q(email__endswith=f'@{VISITOR_DOMAIN}'))
     courses = Course.objects.filter(instructor__in=users)
     enrollments = Enrollment.objects.filter(Q(student__in=users) | Q(course__in=courses))

@@ -5,8 +5,8 @@
     python manage.py seed_dev --list             # print the cast, touch nothing
 
 Idempotent: running it again only creates what is missing.  A run is one transaction, ``--reset``
-included: whoever uses the site meanwhile sees the old data until the new data is complete, and a
-run that fails changes nothing.  All seeded users
+included: whoever uses the site meanwhile sees the old data until the new data is complete (who
+writes during a reset waits for its end), and a run that fails changes nothing.  All seeded users
 share one password: ``--password``, else ``SEED_PASSWORD`` (backend/.env), else a
 random one that is printed once.  The data lives in ``apps/seeding/data``; the
 steps in ``apps/seeding/steps`` go through the application's own services.
