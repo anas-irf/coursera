@@ -13,6 +13,7 @@ from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
 from rest_framework_simplejwt.tokens import AccessToken
 
 from apps.accounts.authentication import origin_allowed
+from apps.core import edge
 
 User = get_user_model()
 logger = logging.getLogger(__name__)
@@ -73,6 +74,9 @@ class JWTAuthMiddleware(BaseMiddleware):
                 query = parse_qs(scope.get('query_string', b'').decode('utf-8'))
                 token = query.get('token', [None])[0]
             token = token or _cookie_token(scope)
+            if not edge.admits(_header(scope, b'x-edge-secret')):
+                logger.warning('WebSocket that went around the edge proxy refused')
+                token = None        # the consumers close the socket of an anonymous user
 
             if token:
                 scope['user'] = await get_user_from_token(token)

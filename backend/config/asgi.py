@@ -22,11 +22,15 @@ django.setup()
 
 # Now import Django Channels modules
 from channels.routing import ProtocolTypeRouter, URLRouter  # noqa: E402
+from django.conf import settings  # noqa: E402
+from apps.core.asgi import leave_uploads_to_django, limit_concurrency  # noqa: E402
 from apps.messaging.routing import websocket_urlpatterns  # noqa: E402
 from apps.messaging.middleware import JWTAuthMiddlewareStack  # noqa: E402
 
+leave_uploads_to_django()
+
 application = ProtocolTypeRouter({
-    "http": get_asgi_application(),
+    "http": limit_concurrency(get_asgi_application(), settings.MAX_CONCURRENT_REQUESTS),
     "websocket": JWTAuthMiddlewareStack(
         URLRouter(
             websocket_urlpatterns

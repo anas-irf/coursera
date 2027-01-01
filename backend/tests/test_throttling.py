@@ -99,6 +99,20 @@ def test_the_recorded_login_address_follows_the_number_of_proxies(api, student, 
     assert student.last_login_ip == '198.51.100.9'
 
 
+def test_behind_the_edge_proxy_every_visitor_has_a_bucket_of_their_own(api, student, settings, rates):
+    settings.EDGE_SECRET = 'a-secret-both-sides-know'
+    rates(login='1/min')
+
+    def guess(visitor):
+        # the platform's router connects to the app and appends the address of the proxy
+        return api.post(LOGIN, {'email': student.email, 'password': 'not-the-password'}, format='json',
+                        REMOTE_ADDR='10.0.0.1', HTTP_X_FORWARDED_FOR='198.51.100.9',
+                        HTTP_X_EDGE_SECRET='a-secret-both-sides-know', HTTP_X_EDGE_CLIENT_IP=visitor).status_code
+
+    assert [guess('203.0.113.7'), guess('203.0.113.7')] == [401, 429]
+    assert guess('203.0.113.8') == 401
+
+
 def test_without_proxies_the_forwarded_header_is_ignored(api, student, settings):
     settings.REST_FRAMEWORK = {**settings.REST_FRAMEWORK, 'NUM_PROXIES': 0}
 

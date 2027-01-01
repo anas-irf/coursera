@@ -36,9 +36,41 @@ except ImproperlyConfigured as error:
 names = ['DEBUG', 'SECRET_KEY', 'ALLOWED_HOSTS', 'CORS_ALLOWED_ORIGINS', 'FRONTEND_URL',
          'SECURE_SSL_REDIRECT', 'SECURE_PROXY_SSL_HEADER', 'SECURE_HSTS_SECONDS',
          'SESSION_COOKIE_SECURE', 'CSRF_COOKIE_SECURE', 'AUTH_COOKIE_SECURE',
-         'DEMO_MODE', 'SERVE_MEDIA', 'INSTALLED_APPS']
-print(json.dumps({name: getattr(module, name, None) for name in names}))
+         'DEMO_MODE', 'SERVE_MEDIA', 'INSTALLED_APPS', 'DATABASES',
+         'USE_X_FORWARDED_HOST', 'FILE_UPLOAD_MAX_MEMORY_SIZE', 'STORAGES']
+print(json.dumps({name: getattr(module, name, None) for name in names}, default=str))
 """
+
+# what the configured storage asks of the bucket: every request is answered here, none is sent
+STORAGE_PROBE = """
+import io, json
+from django.conf import settings
+settings.configure()
+from botocore.awsrequest import AWSResponse
+from django.core.files.base import ContentFile
+from django.utils.module_loading import import_string
+from config.settings.prod import STORAGES
+
+storage = import_string(STORAGES['default']['BACKEND'])(**STORAGES['default']['OPTIONS'])
+requests = []
+
+def answer(request, **kwargs):
+    requests.append([request.method, request.url, sorted(name.lower() for name in request.headers)])
+    raw = io.BytesIO()
+    raw.stream = lambda *args, **options: iter(())
+    return AWSResponse(request.url, 404 if request.method == 'HEAD' else 200, {}, raw)
+
+storage.connection.meta.client.meta.events.register('before-send.s3', answer)
+name = storage.save('course_thumbnails/python basics.png', ContentFile(b'picture'))
+print(json.dumps({'url': storage.url(name), 'requests': requests}))
+"""
+
+R2 = {
+    'R2_BUCKET': 'uploads',
+    'R2_ACCOUNT_ID': 'account',
+    'R2_ACCESS_KEY_ID': 'an-id',
+    'R2_SECRET_ACCESS_KEY': 'a-key',
+}
 
 
 @pytest.fixture(scope='module')
@@ -49,15 +81,20 @@ def package(tmp_path_factory):
     return root
 
 
-def load(package, module='config.settings.prod', **env):
-    """Import ``module`` with exactly ``env`` as the environment; the result dict or ``{'error': ...}``."""
+def run(package, probe, *args, **env):
+    """What ``probe`` prints with exactly ``env`` as the environment."""
     environment = {key: os.environ[key] for key in ('PATH', 'SYSTEMROOT', 'TEMP', 'TMP') if key in os.environ}
     environment.update({'PYTHONPATH': str(package), 'PYTHONIOENCODING': 'utf-8', **env})
     result = subprocess.run(  # noqa: S603  (our own interpreter and constants)
-        [sys.executable, '-c', PROBE, module], cwd=package, env=environment,
+        [sys.executable, '-c', probe, *args], cwd=package, env=environment,
         capture_output=True, text=True, check=False)
     assert result.returncode == 0, result.stderr
     return json.loads(result.stdout)
+
+
+def load(package, module='config.settings.prod', **env):
+    """Import ``module`` with exactly ``env`` as the environment; the result dict or ``{'error': ...}``."""
+    return run(package, PROBE, module, **env)
 
 
 def test_production_refuses_to_start_without_its_variables_and_names_them_all(package):
@@ -106,6 +143,51 @@ def test_a_single_process_deployment_may_use_the_memory_layer_and_sqlite(package
     settings = load(package, **env, CHANNEL_LAYER='memory', DB_ENGINE='sqlite')
 
     assert 'error' not in settings
+
+
+def test_the_database_of_a_platform_comes_as_one_url_and_is_encrypted(package):
+    env = {key: value for key, value in VALID.items() if key != 'DB_PASSWORD'}
+    url = 'postgres://owner:p%40ss@db.example.com:5433/demo'
+
+    database = load(package, **env, DATABASE_URL=url, DB_HOST='ignored.example.com')['DATABASES']['default']
+
+    assert database['ENGINE'] == 'django.db.backends.postgresql'
+    assert (database['USER'], database['PASSWORD'], database['HOST'], database['PORT'], database['NAME']) == (
+        'owner', 'p@ss', 'db.example.com', 5433, 'demo')
+    assert database['OPTIONS'] == {'sslmode': 'require'}
+
+    local = load(package, **env, DATABASE_URL=f'{url}?sslmode=disable')['DATABASES']['default']
+    assert local['OPTIONS'] == {'sslmode': 'disable'}
+
+
+def test_uploads_stay_on_the_disk_unless_a_bucket_is_named(package):
+    assert load(package, **VALID)['STORAGES'] is None      # Django's own default
+
+
+def test_a_bucket_needs_its_credentials(package):
+    error = load(package, **VALID, R2_BUCKET='uploads')['error']
+
+    assert all(name in error for name in R2 if name != 'R2_BUCKET')
+
+
+def test_uploads_go_to_the_bucket_and_are_linked_on_the_site_itself(package):
+    outcome = run(package, STORAGE_PROBE, **VALID, **R2)
+
+    assert outcome['url'] == 'https://app.example.com/media/course_thumbnails/python%20basics.png'
+    key = 'https://account.r2.cloudflarestorage.com/uploads/media/course_thumbnails/python%20basics.png'
+    # it looks for a file of that name first: a second upload never replaces the first
+    assert [request[:2] for request in outcome['requests']] == [['HEAD', key], ['PUT', key]]
+    assert not [name for name in outcome['requests'][1][2] if 'checksum' in name]     # R2 refuses them
+
+
+def test_the_forwarded_host_is_trusted_only_behind_the_edge_proxy(package):
+    assert load(package, **VALID)['USE_X_FORWARDED_HOST'] is False
+    assert load(package, **VALID, EDGE_SECRET='both-sides-know-it')['USE_X_FORWARDED_HOST'] is True
+
+
+def test_a_small_server_keeps_large_uploads_out_of_its_memory(package):
+    assert load(package, **VALID)['FILE_UPLOAD_MAX_MEMORY_SIZE'] == 100 * 1024 * 1024
+    assert load(package, **VALID, UPLOAD_MEMORY_MB='2')['FILE_UPLOAD_MAX_MEMORY_SIZE'] == 2 * 1024 * 1024
 
 
 def test_the_web_entry_points_default_to_production():
