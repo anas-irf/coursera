@@ -1,0 +1,22 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // the public address: https://learning-platform.<account>.workers.dev
+  "name": "learning-platform",
+  "main": "index.js",
+  "compatibility_date": "2026-11-19",
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": {
+    "directory": "../build",
+    "binding": "ASSETS",
+    // The files of the build are answered without the Worker, which costs nothing.  It starts for
+    // these paths, and for every path that is no file: index.js tells a page of the app from a file
+    // that is gone ("single-page-application" would answer both with the start page).
+    "not_found_handling": "none",
+    "run_worker_first": ["/api/*", "/ws/*", "/media/*"]
+  },
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "learning-platform-media" }],
+  "vars": { "BACKEND_ORIGIN": "https://coursera-lms-a1f5e61f6958.herokuapp.com" },
+  // EDGE_SECRET is not here: `wrangler secret put EDGE_SECRET` stores it (docs/DEPLOYMENT.md)
+  "observability": { "enabled": true }
+}

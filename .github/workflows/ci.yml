@@ -245,6 +245,12 @@ jobs:
           REACT_APP_API_URL: http://localhost:8000/api/v1
         run: pnpm run build
 
+      # nothing to install: the tests need Node only
+      - name: Worker tests (the proxy in front of the live demo)
+        if: success() || failure()
+        working-directory: frontend/worker
+        run: node --test
+
       - name: Upload the test report
         if: success() || failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

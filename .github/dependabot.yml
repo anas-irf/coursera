@@ -57,6 +57,16 @@ updates:
         update-types: ["version-update:semver-major"]
     labels: [dependencies, frontend]
 
+  # the Worker in front of the live demo: wrangler, the tool that releases it
+  - package-ecosystem: npm
+    directory: "/frontend/worker"
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    labels: [dependencies, frontend]
+
   - package-ecosystem: npm
     directory: "/e2e"
     schedule:
