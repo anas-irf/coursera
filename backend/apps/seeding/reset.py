@@ -14,6 +14,7 @@ from functools import partial
 from django.core.files.storage import default_storage
 from django.db import OperationalError, connection, transaction
 from django.db.models import Q
+from psycopg2 import sql
 
 from apps.accounts.models import User
 from apps.accounts.services import VISITOR_DOMAIN
@@ -75,7 +76,7 @@ def _hold_writers(patience=60):
     if connection.vendor != 'postgresql':
         return      # SQLite has one writer at a time
     tables = connection.introspection.django_table_names(only_existing=True, include_views=False)
-    lock = f"LOCK TABLE {', '.join(map(connection.ops.quote_name, tables))} IN EXCLUSIVE MODE NOWAIT"
+    lock = sql.SQL('LOCK TABLE {} IN EXCLUSIVE MODE NOWAIT').format(sql.SQL(', ').join(map(sql.Identifier, tables)))
     give_up = time.monotonic() + patience
     while True:
         try:
