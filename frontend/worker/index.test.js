@@ -170,7 +170,12 @@ describe('the uploads', () => {
   });
 
   test('a video player gets the part it asks for', async () => {
-    const cases = { 'bytes=2-4': ['234', 'bytes 2-4/10'], 'bytes=7-': ['789', 'bytes 7-9/10'], 'bytes=-2': ['89', 'bytes 8-9/10'] };
+    const cases = {
+      'bytes=2-4': ['234', 'bytes 2-4/10'],
+      'bytes=7-': ['789', 'bytes 7-9/10'],
+      'bytes=-2': ['89', 'bytes 8-9/10'],
+      'bytes=-500': [VIDEO, 'bytes 0-9/10'],
+    };
     for (const [range, [body, contentRange]] of Object.entries(cases)) {
       const response = await ask('/media/lectures/videos/intro.MP4', { headers: { Range: range } });
 
@@ -215,12 +220,14 @@ describe('the uploads', () => {
     assert.equal(remove.headers.get('Allow'), 'GET, HEAD');
   });
 
-  test('a bucket that fails is not mistaken for a missing file', async () => {
+  test('a bucket that fails is not mistaken for a missing file or part', async () => {
     env.MEDIA.get = async () => {
       throw new Error('internal error (10001)');
     };
 
     await assert.rejects(ask('/media/profiles/ada.png'), /internal error/);
+    const part = { headers: { Range: 'bytes=2-4' } };
+    await assert.rejects(ask('/media/lectures/videos/intro.MP4', part), /internal error/);
   });
 });
 

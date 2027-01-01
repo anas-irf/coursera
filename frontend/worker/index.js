@@ -88,14 +88,16 @@ async function upload(request, env, pathname) {
   }
   const key = publicKey(pathname);
   const asked = request.headers;
+  const first = Number(/^bytes=(\d+)-/.exec(asked.get('Range'))?.[1]); // where the part begins, or NaN
   let object = null;
   try {
     if (key && request.method === 'HEAD') object = await env.MEDIA.head(key);
     else if (key) object = await env.MEDIA.get(key, { onlyIf: asked, range: asked });
   } catch (error) {
-    const stored = asked.has('Range') ? await env.MEDIA.head(key) : null;
-    if (!stored) throw error;
-    return noSuchPart(stored.size);
+    // the bucket may refuse a part that begins behind the end; every other failure is its own
+    const stored = first >= 0 ? await env.MEDIA.head(key) : null;
+    if (stored && first >= stored.size) return noSuchPart(stored.size);
+    throw error;
   }
   if (!object) return refuse(404, 'not_found', 'There is no such file.');
 
@@ -119,10 +121,9 @@ async function upload(request, env, pathname) {
     const fresh = asked.has('If-None-Match') || asked.has('If-Modified-Since');
     return new Response(null, { status: fresh ? 304 : 412, headers });
   }
-  const first = /^bytes=(\d+)-/.exec(asked.get('Range'))?.[1];
-  if (Number(first) >= object.size) return noSuchPart(object.size); // the bucket ignores such a range
+  if (first >= object.size) return noSuchPart(object.size); // the bucket sent the whole file instead
   if (asked.has('Range') && object.range) {
-    const { offset = object.size - object.range.suffix, length = object.size - offset } = object.range;
+    const { suffix, offset = Math.max(object.size - suffix, 0), length = object.size - offset } = object.range;
     headers.set('Content-Length', String(length));
     headers.set('Content-Range', `bytes ${offset}-${offset + length - 1}/${object.size}`);
     return new Response(object.body, { status: 206, headers });
