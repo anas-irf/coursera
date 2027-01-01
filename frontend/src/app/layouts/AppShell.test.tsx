@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { BookOpen, Home } from 'lucide-react';
 
 import http from '../../shared/api/client';
-import type { DemoRole, Identity, User } from '../../shared/auth/types';
+import type { DemoAccounts, DemoChoice, Identity, User } from '../../shared/auth/types';
 import { createQueryClient } from '../../shared/query/client';
 import { QueryProvider } from '../../shared/query/QueryProvider';
 import { ConfirmProvider } from '../../shared/ui/ConfirmDialog';
@@ -12,7 +12,7 @@ import { ToastProvider } from '../../shared/ui/Toast';
 import AppShell from './AppShell';
 
 const mockLogout = jest.fn<Promise<void>, []>();
-const mockLoginAsDemo = jest.fn<Promise<Identity>, [DemoRole]>();
+const mockLoginAsDemo = jest.fn<Promise<Identity>, [DemoChoice]>();
 let mockUser: Partial<User>;
 
 jest.mock('../../shared/auth/AuthProvider', () => ({
@@ -31,8 +31,10 @@ jest.mock('../../shared/api/client', () => ({
 
 const mockedGet = jest.mocked(http.get);
 
-const DEMO = {
+const DEMO: DemoAccounts = {
   enabled: true,
+  signup_open: false,
+  visitor_domain: 'visitors.example.com',
   accounts: [
     { role: 'student', email: 'demo.student@example.com', name: 'Demo Student', headline: '' },
     { role: 'admin', email: 'demo.admin@example.com', name: 'Demo Admin', headline: '' },
@@ -151,11 +153,31 @@ test('a demo account switches to another role in one click', async () => {
   renderShell();
 
   fireEvent.click(await screen.findByRole('button', { name: 'Switch demo role' }));
-  expect(screen.getByRole('menuitemradio', { name: /Student/ })).toHaveAttribute('aria-checked', 'true');
+  expect(screen.getByRole('menuitemradio', { name: /^Student/ })).toHaveAttribute('aria-checked', 'true');
+  expect(screen.getByRole('menuitemradio', { name: /^New student/ })).toHaveAttribute('aria-checked', 'false');
   fireEvent.click(screen.getByRole('menuitemradio', { name: /Admin/ }));
 
   expect(await screen.findByText('admin home')).toBeInTheDocument();
   expect(mockLoginAsDemo).toHaveBeenCalledWith('admin');
+});
+
+test('the student made for a visitor can look at the other roles too', async () => {
+  mockUser = { ...mockUser, email: 'student-0a1b2c@visitors.example.com' };
+  mockLoginAsDemo.mockResolvedValue({ user: { user_type: 'admin' } } as Identity);
+  renderShell();
+
+  const button = await screen.findByRole('button', { name: 'Switch demo role' });
+  expect(button).toHaveTextContent('Demo: New student');
+  fireEvent.click(button);
+  // the one that is open is marked; choosing it again does nothing
+  const current = screen.getByRole('menuitemradio', { name: /^New student/ });
+  expect(current).toHaveAttribute('aria-checked', 'true');
+  fireEvent.click(current);
+  expect(mockLoginAsDemo).not.toHaveBeenCalled();
+
+  fireEvent.click(button);
+  fireEvent.click(screen.getByRole('menuitemradio', { name: /^Admin/ }));
+  expect(await screen.findByText('admin home')).toBeInTheDocument();
 });
 
 test('a failed switch is said and the page stays', async () => {

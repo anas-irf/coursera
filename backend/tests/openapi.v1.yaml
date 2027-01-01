@@ -859,8 +859,13 @@ paths:
       - assessments
   /api/v1/auth/demo/:
     get:
-      description: Whether the demo sign-in is on, and the accounts the login page offers (none when it
-        is off).
+      description: 'Whether the demo sign-in is on, and the accounts the login page offers (none when
+        it is off).
+
+
+        ``signup_open`` says whether the page may offer a new account.  The students made for one
+
+        visitor (``demo/new-student/``) have an address at ``visitor_domain``.'
       operationId: auth_demo_retrieve
       responses:
         '200':
@@ -873,6 +878,22 @@ paths:
     post:
       description: Sign in as the demo account of a role, without a password (demo mode only).
       operationId: auth_demo_login_create
+      responses:
+        '200':
+          description: No response body
+      security:
+      - {}
+      tags:
+      - auth
+  /api/v1/auth/demo/new-student/:
+    post:
+      description: 'Sign in as a brand-new student made for this visitor (demo mode only).
+
+
+        The demo student is a Plus member with a history.  This one starts from nothing, so a visitor
+
+        can enrol in a first course and go through the checkout.'
+      operationId: auth_demo_new_student_create
       responses:
         '200':
           description: No response body

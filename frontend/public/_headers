@@ -1,0 +1,12 @@
+# Response headers of the files of the build when Cloudflare serves them (frontend/worker).
+# The API sends its own (backend/apps/core/middleware.py).
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Content-Security-Policy: base-uri 'self'; object-src 'none'; frame-ancestors 'none'
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), geolocation=(), microphone=(), payment=(), usb=()
+
+# the name of these files changes with their content
+/static/*
+  Cache-Control: public, max-age=31536000, immutable

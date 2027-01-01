@@ -77,7 +77,7 @@ The player's heartbeat (`POST /learning/courses/<c>/lectures/<l>/progress/`) sto
 
 The browser's JWT pair lives in two `HttpOnly` cookies (`AUTH_COOKIE_*`): the access token at path `/` (the WebSocket needs it) and the refresh token at `/api/`. Login sets them; token refresh rotates them (a browser gets `204` and never sees a token); logout is authenticated by the refresh token, blacklists it and always clears both cookies. Because a browser attaches cookies to requests made by any page, a request that **changes data** and is authenticated by the cookie must come from our own front end: it carries `X-Requested-With` and an `Origin` that is in `CORS_ALLOWED_ORIGINS` (a bearer header, which a page has to know, needs neither). The app and the API must be on one site (`localhost` for both in development, `app.` and `api.` of one domain in production). Scripts and mobile clients keep using `Authorization: Bearer` and may ask for tokens in the body with `X-Auth-Transport: bearer`; while `AUTH_LEGACY_TOKEN_TRANSPORT` is on (the default) login answers also carry the token pair and the refresh endpoint accepts it in the body, which is how the release before cookies moves its session over. Turn it off once nothing of that is left.
 
-**Changing the password** (`POST /auth/password/`) needs the current one, blacklists every refresh token the user holds and hands the browser that asked a fresh pair, so every other session ends when its access token runs out. **Demo mode** (`DEMO_MODE`, a portfolio demo of the seeded world) adds a one-click sign-in: `GET /auth/demo/` lists the accounts of `DEMO_ACCOUNTS` that exist and are active, `POST /auth/demo/login/` signs a visitor in to one of them exactly like the login endpoint, and those accounts refuse a password change (403, `code: demo_account`) so that every visitor can use them. Outside demo mode the list is empty and the sign-in is a 404.
+**Changing the password** (`POST /auth/password/`) needs the current one, blacklists every refresh token the user holds and hands the browser that asked a fresh pair, so every other session ends when its access token runs out. **Demo mode** (`DEMO_MODE`, a portfolio demo of the seeded world) adds a one-click sign-in: `GET /auth/demo/` lists the accounts of `DEMO_ACCOUNTS` that exist and are active, `POST /auth/demo/login/` signs a visitor in to one of them exactly like the login endpoint, and those accounts refuse a password change (403, `code: demo_account`) so that every visitor can use them. `POST /auth/demo/new-student/` creates a student with an invented name, an address nobody owns and no password, and signs the visitor in; no client address is stored for demo accounts and these students, and `seed_dev --reset` deletes them. Outside demo mode the list is empty and both are a 404. **Sign-up** can be closed (`SIGNUP_OPEN`, closed in a production demo): it answers 403 with `code: signup_closed`, and `GET /auth/demo/` tells the login page.
 
 ## Billing and earnings
 
@@ -119,13 +119,26 @@ The lecture form posts nested structures as JSON strings; `authoring` parses and
 `prod.py` raises `ImproperlyConfigured` naming every missing variable and refuses a placeholder `SECRET_KEY`,
 `CORS_ALLOW_ALL_ORIGINS` and a Stripe key without its webhook secret; it turns on HTTPS redirect, HSTS and
 secure cookies. `tests/test_settings_prod.py` imports it in a subprocess on a copy of the package, and CI runs
-`manage.py check --deploy` against it. The frontend's `pnpm run build` stops without `REACT_APP_API_URL`
-(`frontend/scripts/require-env.js`).
+`manage.py check --deploy` against it. A production build of the frontend calls `/api/v1` on its own address
+(`frontend/.env.production`) unless the environment names another.
 
 `DEMO_MODE` (on in `dev.py`, off unless set in production) runs the instance as a portfolio demo (see
 *Sessions*); in production it also installs the seeding tools, so the demo database is filled once with
-`seed_dev --force`. `SERVE_MEDIA` lets Django serve `/media/` with `DEBUG` off (`config/urls.py`), for a demo
-that runs as one process; a real deployment serves the uploads from its proxy or object storage.
+`seed_dev --force`, and closes sign-up unless `SIGNUP_OPEN` says otherwise: every visitor can open the
+administrator's list of users. `SERVE_MEDIA` lets Django serve `/media/` with `DEBUG` off (`config/urls.py`),
+for a demo that runs as one process; a real deployment serves the uploads from its proxy or object storage.
+
+**Behind the edge proxy.** The live demo ([DEPLOYMENT.md](DEPLOYMENT.md)) is one address, a Cloudflare Worker
+(`frontend/worker`) that serves the React build, passes `/api` and `/ws` on to Django and reads the uploads from
+a bucket. What Django does for it is switched on by variables and absent without them:
+
+* `EDGE_SECRET`: `EdgeMiddleware` (HTTP) and the socket middleware refuse whatever does not carry the secret, and
+  take the client address from the proxy, so the throttles count per visitor (`apps/core/edge.py`).
+* `R2_BUCKET`: `prod.py` makes the bucket the default storage. A file's address stays `FRONTEND_URL/media/<name>`.
+* `MAX_CONCURRENT_REQUESTS`: under ASGI every request has a thread and a database connection of its own; the
+  others wait when the limit is reached (`apps/core/asgi.py`), because a small database refuses connection 21.
+* Uploads stay out of memory. Twisted, below Daphne, would parse every form into memory at ten times its size
+  before Django sees it; `config/asgi.py` switches that off, always. `UPLOAD_MEMORY_MB` is what Django keeps.
 
 ## HTTP and WebSocket surface
 
@@ -165,7 +178,9 @@ src/
   top bar (breadcrumb, demo role switch, theme, notifications, account menu) and the page. The three role
   layouts only pass their navigation and extras (the Plus card of a student, the approval count of an admin).
 * **Demo mode in the browser.** The login page asks `GET /auth/demo/` and, when the server runs in demo mode,
-  offers one click into each role; a demo account can switch roles from the top bar. The query cache belongs
+  offers one click into each role, or into a brand-new student (`POST /auth/demo/new-student/`), who can go
+  through the checkout; the sign-up form is not shown when sign-up is closed. A demo account can switch roles
+  from the top bar. The query cache belongs
   to whoever is signed in: `QueryProvider` empties it when the user changes, so a role switch never shows the
   previous account's data.
 

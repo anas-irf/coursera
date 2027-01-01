@@ -36,6 +36,7 @@ try {
   // on Windows pnpm is a .cmd shim, which needs a shell
   raw = execFileSync('pnpm', ['audit', '--prod', '--json'], {
     encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024, // the report of the toolchain has outgrown the default of 1 MB
     shell: process.platform === 'win32',
   });
 } catch (error) {

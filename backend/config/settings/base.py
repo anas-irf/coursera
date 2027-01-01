@@ -12,6 +12,8 @@ https://docs.djangoproject.com/en/5.2/topics/settings/
 """
 from datetime import timedelta
 
+import dj_database_url
+
 from .env import BASE_DIR, env_bool, env_int, env_list, env_str
 
 SECRET_KEY = env_str('SECRET_KEY')
@@ -54,6 +56,7 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    'apps.core.middleware.EdgeMiddleware',  # first: what went around the edge proxy gets no further
     'corsheaders.middleware.CorsMiddleware',
     'django.middleware.security.SecurityMiddleware',
     'apps.core.middleware.SecurityMiddleware',
@@ -100,6 +103,14 @@ TEMPLATES = [
 WSGI_APPLICATION = 'config.wsgi.application'
 ASGI_APPLICATION = 'config.asgi.application'
 
+# How many HTTP requests are handled at the same time (0 = no limit).  Under ASGI every request has
+# a database connection of its own, so a small managed database needs a number below its limit.
+MAX_CONCURRENT_REQUESTS = env_int('MAX_CONCURRENT_REQUESTS', 0)
+
+# The secret shared with the edge proxy (frontend/worker) when the app is deployed behind it: a
+# request that does not carry it went around the proxy and is refused.  Empty = no such proxy.
+EDGE_SECRET = env_str('EDGE_SECRET')
+
 
 # Database
 # https://docs.djangoproject.com/en/5.2/ref/settings/#databases
@@ -110,12 +121,18 @@ DB_ENGINE = env_str('DB_ENGINE', 'postgres').lower()
 
 
 def postgres_database():
-    """The PostgreSQL connection described by the DB_* variables.
+    """The PostgreSQL connection: ``DATABASE_URL`` when it is set, else the DB_* variables.
+
+    A hosting platform hands out a managed database as one URL, which it may change at any
+    time.  Such a connection is encrypted unless the URL names its own ``sslmode``.
 
     There is no built-in password: an unset ``DB_PASSWORD`` stays empty, the
     connection is refused and ``manage.py create_dev_database`` will not create
     a role without one.
     """
+    url = env_str('DATABASE_URL')
+    if url:
+        return dj_database_url.parse(url, ssl_require='sslmode=' not in url)
     return {
         'ENGINE': 'django.db.backends.postgresql',
         'NAME': env_str('DB_NAME', 'coursera_db'),
@@ -306,7 +323,8 @@ MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
 # File upload settings - Allow up to 2GB uploads
-FILE_UPLOAD_MAX_MEMORY_SIZE = 100 * 1024 * 1024  # 100MB - files larger than this go to temp disk storage
+# files larger than this go to temp disk storage (a server with little memory wants a low number)
+FILE_UPLOAD_MAX_MEMORY_SIZE = env_int('UPLOAD_MEMORY_MB', 100) * 1024 * 1024
 DATA_UPLOAD_MAX_MEMORY_SIZE = 100 * 1024 * 1024  # 100MB - max size for POST data in memory
 FILE_UPLOAD_PERMISSIONS = 0o644
 FILE_UPLOAD_DIRECTORY_PERMISSIONS = 0o755
@@ -335,6 +353,9 @@ INSTRUCTOR_REVENUE_SHARE_PERCENT = env_int('INSTRUCTOR_REVENUE_SHARE_PERCENT', 4
 
 # Password of the users created by ``manage.py seed_dev`` (random, printed once, when empty)
 SEED_PASSWORD = env_str('SEED_PASSWORD')
+
+# Whether visitors may create an account.  prod.py closes it in demo mode unless told otherwise.
+SIGNUP_OPEN = env_bool('SIGNUP_OPEN', True)
 
 # Demo mode, for a public portfolio demo of the seeded world (never for real users): the login
 # page offers a one-click sign-in to the accounts below, and those accounts keep their password

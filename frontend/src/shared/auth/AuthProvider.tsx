@@ -7,7 +7,7 @@ import * as accountsApi from './api';
 import { restoreSession } from './restore';
 import { session } from '../lib/session';
 import type { UserType } from '../types';
-import type { DemoRole, Identity, Profile, SessionStatus, SignupPayload, SignupResponse, User } from './types';
+import type { DemoChoice, Identity, Profile, SessionStatus, SignupPayload, SignupResponse, User } from './types';
 
 export interface AuthContextValue {
   status: SessionStatus;
@@ -16,8 +16,8 @@ export interface AuthContextValue {
   userType: UserType | null;
   isAuthenticated: boolean;
   login: (email: string, password: string) => Promise<Identity>;
-  /** Sign in as the seeded account of a role (demo mode only). */
-  loginAsDemo: (role: DemoRole) => Promise<Identity>;
+  /** Sign in as the seeded account of a role, or as a brand-new student (demo mode only). */
+  loginAsDemo: (choice: DemoChoice) => Promise<Identity>;
   signup: (payload: SignupPayload) => Promise<SignupResponse>;
   logout: () => Promise<void>;
   /** The server answered new details of the signed-in user (the profile form). */
@@ -47,8 +47,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return data;
   }, []);
 
-  const loginAsDemo = useCallback(async (role: DemoRole) => {
-    const data = await accountsApi.demoLogin(role);
+  const loginAsDemo = useCallback(async (choice: DemoChoice) => {
+    const data = await accountsApi.demoLogin(choice);
     session.start({ user: data.user, profile: data.profile });
     return data;
   }, []);

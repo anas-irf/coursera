@@ -1,4 +1,6 @@
 """Identity use-cases: registration, token issuing, login bookkeeping, profile and password changes, demo sign-in."""
+import secrets
+
 from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
@@ -24,6 +26,18 @@ PROFILE_ROW_FIELDS = {
 NULLABLE_LINKS = frozenset({'linkedin_url', 'website_url'})
 
 DEMO_ROLES = ('student', 'instructor', 'admin')
+
+# The students made for one visitor of the demo: nobody can own an address below example.com
+# (RFC 2606), so the domain alone tells them from everybody else.
+VISITOR_DOMAIN = 'visitors.example.com'
+VISITOR_FIRST_NAMES = ('Alex', 'Casey', 'Jordan', 'Morgan', 'Riley', 'Robin', 'Sam', 'Taylor')
+VISITOR_LAST_NAMES = ('Brook', 'Field', 'Hill', 'Lane', 'Reed', 'Shore', 'Vale', 'Wood')
+
+
+def ensure_signup_open():
+    """Refuse a registration while sign-up is closed (``SIGNUP_OPEN``)."""
+    if not settings.SIGNUP_OPEN:
+        raise PermissionDenied('New accounts are closed on this site.', code='signup_closed')
 
 
 def register(*, email, password, user_type='student', first_name='', last_name='', phone_number=''):
@@ -55,9 +69,12 @@ def issue_tokens(user):
 
 
 def record_login(user, ip_address):
-    """Remember when and where the user logged in from."""
+    """Remember when and where the user logged in from.
+
+    Not where from for the accounts of the demo: whoever uses those is a visitor, not their owner.
+    """
     user.last_login = timezone.now()
-    user.last_login_ip = ip_address
+    user.last_login_ip = None if is_demo_account(user) or is_visitor(user) else ip_address
     user.save(update_fields=['last_login_ip', 'last_login'])
 
 
@@ -103,10 +120,18 @@ def is_demo_account(user):
     return bool(settings.DEMO_MODE) and user.email in settings.DEMO_ACCOUNTS.values()
 
 
+def is_visitor(user):
+    """Whether ``user`` is a student made for one visitor of the demo (``create_visitor``)."""
+    return user.email.endswith(f'@{VISITOR_DOMAIN}')
+
+
 def ensure_password_can_change(user):
-    """Refuse a password change of a demo account: every visitor of the demo shares it."""
+    """Refuse a password change of the demo's accounts: one is shared by every visitor, the other has none."""
     if is_demo_account(user):
         raise PermissionDenied('The demo accounts keep their password so that every visitor can use them.',
+                               code='demo_account')
+    if is_visitor(user):
+        raise PermissionDenied('This account was made for your visit and has no password.',
                                code='demo_account')
 
 
@@ -145,3 +170,18 @@ def demo_user(role):
         if candidate_role == role:
             return user
     raise NotFound('Demo sign-in is not available.')
+
+
+def create_visitor():
+    """A brand-new student for one visitor of the demo, with a made-up name; 404 outside demo mode.
+
+    It has no password: only the session of that visit opens it.  ``seed_dev --reset`` removes it.
+    """
+    if not settings.DEMO_MODE:
+        raise NotFound('Demo sign-in is not available.')
+    return register(
+        email=f'student-{secrets.token_hex(6)}@{VISITOR_DOMAIN}',
+        password=None,
+        first_name=secrets.choice(VISITOR_FIRST_NAMES),
+        last_name=secrets.choice(VISITOR_LAST_NAMES),
+    )

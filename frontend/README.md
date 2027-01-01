@@ -9,8 +9,12 @@ pnpm install
 pnpm start               # http://localhost:3000
 pnpm run typecheck       # tsc --noEmit: strict, the tests included
 pnpm test --watchAll=false
-REACT_APP_API_URL=http://localhost:8000/api/v1 pnpm run build   # a production build needs the API address
+pnpm run build           # a production build: it calls /api/v1 on its own address (.env.production)
 ```
+
+`worker/` is the Cloudflare Worker that serves the build of the live demo and passes `/api` and `/ws` on to
+Django: a small package of its own, without dependencies at run time (`node --test` runs its tests). See
+[`../docs/DEPLOYMENT.md`](../docs/DEPLOYMENT.md).
 
 Layout and rules are described in [`../docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md#frontend) and
 [`../docs/CONVENTIONS.md`](../docs/CONVENTIONS.md):

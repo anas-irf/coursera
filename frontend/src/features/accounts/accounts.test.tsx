@@ -3,13 +3,13 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
 import http from '../../shared/api/client';
-import type { DemoAccounts, DemoRole, Identity, SignupPayload, SignupResponse } from '../../shared/auth/types';
+import type { DemoAccounts, DemoChoice, Identity, SignupPayload, SignupResponse } from '../../shared/auth/types';
 import { createQueryClient } from '../../shared/query/client';
 import { QueryProvider } from '../../shared/query/QueryProvider';
 import LoginPage from './pages/LoginPage';
 
 const mockLogin = jest.fn<Promise<Identity>, [string, string]>();
-const mockLoginAsDemo = jest.fn<Promise<Identity>, [DemoRole]>();
+const mockLoginAsDemo = jest.fn<Promise<Identity>, [DemoChoice]>();
 const mockSignup = jest.fn<Promise<SignupResponse>, [SignupPayload]>();
 
 jest.mock('../../shared/auth/AuthProvider', () => ({
@@ -26,6 +26,8 @@ const mockedGet = jest.mocked(http.get);
 
 const DEMO: DemoAccounts = {
   enabled: true,
+  signup_open: true,
+  visitor_domain: 'visitors.example.com',
   accounts: [
     { role: 'student', email: 'demo.student@example.com', name: 'Demo Student', headline: 'Courses in progress' },
     { role: 'instructor', email: 'demo.instructor@example.com', name: 'Demo Instructor', headline: 'Two courses' },
@@ -57,7 +59,7 @@ const submit = (name = 'Log in') => fireEvent.click(screen.getByRole('button', {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  demo = { enabled: false, accounts: [] };
+  demo = { enabled: false, signup_open: true, visitor_domain: null, accounts: [] };
   mockedGet.mockImplementation(async (url) => {
     if (url === '/auth/demo/') return { data: demo };
     throw new Error(`unexpected GET ${url}`);
@@ -154,6 +156,17 @@ describe('the demo', () => {
     expect(mockLogin).not.toHaveBeenCalled();
   });
 
+  test('makes a new student for a visitor who wants to start from nothing', async () => {
+    demo = DEMO;
+    mockLoginAsDemo.mockResolvedValue({ user: { user_type: 'student' } } as Identity);
+    renderPage();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Explore as New student' }));
+
+    expect(await screen.findByText('student home')).toBeInTheDocument();
+    expect(mockLoginAsDemo).toHaveBeenCalledWith('new-student');
+  });
+
   test('says so when a demo account cannot be opened', async () => {
     demo = DEMO;
     mockLoginAsDemo.mockRejectedValue({ response: { status: 404, data: { error: 'Demo sign-in is not available.' } } });
@@ -175,13 +188,30 @@ describe('the demo', () => {
 });
 
 describe('signing up', () => {
-  const open = () => {
+  const open = async () => {
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: 'Sign up' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign up' }));
   };
 
-  test('shows the rules and enforces every one of them', () => {
-    open();
+  test('is not offered while the server keeps it closed', async () => {
+    demo = { ...DEMO, signup_open: false };
+    renderPage();
+
+    expect(await screen.findByText(/New accounts are closed on this site/)).toHaveTextContent(
+      'Pick one of the demo accounts above.'
+    );
+    expect(screen.queryByRole('button', { name: 'Sign up' })).not.toBeInTheDocument();
+  });
+
+  test('is still offered when the server does not say whether it is open', async () => {
+    mockedGet.mockRejectedValue(new Error('Network Error'));
+    renderPage();
+
+    expect(await screen.findByRole('button', { name: 'Sign up' })).toBeInTheDocument();
+  });
+
+  test('shows the rules and enforces every one of them', async () => {
+    await open();
     fill('First name', 'Ada');
     fill('Last name', 'Lovelace');
     fill('Email', 'ada@example.com');
@@ -198,7 +228,7 @@ describe('signing up', () => {
 
   test('creates the account and returns to the login form with the address filled in', async () => {
     mockSignup.mockResolvedValue({} as SignupResponse);
-    open();
+    await open();
     fireEvent.click(screen.getByRole('radio', { name: /Instructor/ }));
     fill('First name', 'Ada');
     fill('Last name', 'Lovelace');
@@ -221,7 +251,7 @@ describe('signing up', () => {
     mockSignup.mockRejectedValue({
       response: { status: 400, data: { email: ['user with this email already exists.'] } },
     });
-    open();
+    await open();
     fill('First name', 'Ada');
     fill('Last name', 'Lovelace');
     fill('Email', 'ada@example.com');

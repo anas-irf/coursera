@@ -1,4 +1,5 @@
-"""Demo mode: the one-click sign-in of a portfolio demo, and the uploads served by Django itself."""
+"""Demo mode: the one-click sign-in of a portfolio demo, its throw-away students, closed sign-up, and
+the uploads served by Django itself."""
 import pytest
 
 import factories as f
@@ -7,7 +8,11 @@ pytestmark = pytest.mark.django_db
 
 DEMO = '/api/v1/auth/demo/'
 DEMO_LOGIN = '/api/v1/auth/demo/login/'
+NEW_STUDENT = '/api/v1/auth/demo/new-student/'
+SIGNUP = '/api/v1/auth/signup/'
+PASSWORD = '/api/v1/auth/password/'
 PROFILE = '/api/v1/auth/profile/'
+BROWSER = {'HTTP_X_REQUESTED_WITH': 'XMLHttpRequest', 'HTTP_ORIGIN': 'http://localhost:3000'}
 
 
 @pytest.fixture
@@ -29,7 +34,7 @@ def test_outside_demo_mode_the_login_page_offers_nothing(api, settings):
     r = api.get(DEMO)
 
     assert r.status_code == 200
-    assert r.json() == {'enabled': False, 'accounts': []}
+    assert r.json() == {'enabled': False, 'signup_open': True, 'visitor_domain': None, 'accounts': []}
 
 
 def test_in_demo_mode_the_accounts_are_listed_student_first(api, demo_cast):
@@ -101,6 +106,69 @@ def test_the_demo_sign_in_ignores_a_stale_session(api, demo_cast):
     api.cookies['coursera_access'] = 'expired.or.broken'
 
     assert api.post(DEMO_LOGIN, {'role': 'admin'}, format='json').status_code == 200
+
+
+def test_the_address_of_a_visitor_is_not_kept_on_a_demo_account(api, demo_cast):
+    api.post(DEMO_LOGIN, {'role': 'student'}, format='json', REMOTE_ADDR='203.0.113.7')
+    api.post(NEW_STUDENT, REMOTE_ADDR='203.0.113.7')
+
+    assert not f.User.objects.exclude(last_login_ip=None).exists()
+
+
+# --------------------------------------------------------------------------- #
+# a brand-new student for one visitor
+# --------------------------------------------------------------------------- #
+def test_a_visitor_gets_a_student_of_their_own(api, demo_cast):
+    r = api.post(NEW_STUDENT)
+
+    assert r.status_code == 200
+    user = r.json()['user']
+    assert user['user_type'] == 'student' and user['first_name'] and user['last_name']
+    assert user['email'].endswith('@' + api.get(DEMO).json()['visitor_domain'])
+    # the cookies are a real session, of an account without a history
+    assert api.get(PROFILE).json()['user']['email'] == user['email']
+    assert api.get('/api/v1/learning/enrolled/').json() == []
+    assert api.get('/api/v1/billing/subscription/').json()['has_subscription'] is False
+
+
+def test_every_visitor_gets_another_student_and_none_has_a_password(api, demo_cast):
+    first, second = (api.post(NEW_STUDENT).json()['user']['email'] for _ in range(2))
+
+    assert first != second
+    assert not any(user.has_usable_password() for user in f.User.objects.filter(email__in=[first, second]))
+
+
+def test_the_student_of_a_visitor_has_no_password_to_change(api, demo_cast):
+    api.post(NEW_STUDENT)
+
+    r = api.post(PASSWORD, {'current_password': '', 'new_password': 'Another-Passw0rd!x'}, format='json', **BROWSER)
+
+    assert r.status_code == 403 and r.json()['code'] == 'demo_account'
+
+
+def test_outside_demo_mode_no_student_is_made_for_a_visitor(api, settings):
+    settings.DEMO_MODE = False
+
+    r = api.post(NEW_STUDENT)
+
+    assert r.status_code == 404
+    assert 'coursera_access' not in r.cookies and not f.User.objects.exists()
+
+
+# --------------------------------------------------------------------------- #
+# closed sign-up
+# --------------------------------------------------------------------------- #
+def test_while_sign_up_is_closed_nobody_registers(api, settings):
+    settings.SIGNUP_OPEN = False
+
+    r = api.post(SIGNUP, {'email': 'someone@example.com', 'password': f.DEFAULT_PASSWORD,
+                          'confirm_password': f.DEFAULT_PASSWORD, 'first_name': 'Some', 'last_name': 'One',
+                          'user_type': 'student'}, format='json')
+
+    assert r.status_code == 403
+    assert r.json() == {'error': 'New accounts are closed on this site.', 'code': 'signup_closed'}
+    assert not f.User.objects.exists()
+    assert api.get(DEMO).json()['signup_open'] is False
 
 
 # --------------------------------------------------------------------------- #

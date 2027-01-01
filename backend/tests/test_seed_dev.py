@@ -3,13 +3,16 @@ import io
 from collections import Counter
 
 import pytest
+from django.core.files.base import ContentFile
+from django.core.files.storage import default_storage
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from PIL import Image
 
 import factories as f
+from apps.billing import plans
 from apps.billing.models import CourseraRevenuePool
-from apps.seeding import assets
+from apps.seeding import assets, reset, runner
 from apps.seeding.data.courses import BY_SLUG, COURSES
 from apps.seeding.data.people import PEOPLE
 from apps.seeding.data.stories import STORIES
@@ -120,6 +123,88 @@ def test_reset_replaces_the_seeded_data_and_leaves_everybody_else_alone():
     assert f.User.objects.get(email='someone.else@example.org').check_password(f.DEFAULT_PASSWORD)
     assert f.Notification.objects.filter(pk=stranger_note.pk).exists()
     assert f.User.objects.get(email='demo.student@example.com').check_password('second-password')
+
+
+def stored_files():
+    """The names of the files the rows point at."""
+    return {*f.Course.objects.exclude(thumbnail='').values_list('thumbnail', flat=True),
+            *f.AssignmentSubmission.objects.exclude(submission_file='').values_list('submission_file', flat=True)}
+
+
+def upload_to(course):
+    """One file of every kind an instructor can add to a course; returns their names."""
+    section = f.make_section(course)
+    video = f.make_video(section, video_file=f.video_file()).video_content
+    subtitle = f.Subtitle.objects.create(video=video, language='en', file=f.subtitle_file())
+    reading, assignment = f.make_reading(section).reading, f.make_assignment_lecture(section).assignment
+    reading.file, assignment.attachment = f.pdf_file(), f.pdf_file()
+    reading.save()
+    assignment.save()
+    return [video.video_file.name, subtitle.file.name, reading.file.name, assignment.attachment.name]
+
+
+@pytest.mark.django_db
+def test_reset_undoes_what_the_visitors_of_a_demo_did(api, auth_client, settings, django_capture_on_commit_callbacks):
+    settings.DEMO_MODE = True
+    seed(password='first-password')
+    visitor = f.User.objects.get(email=api.post('/api/v1/auth/demo/new-student/').json()['user']['email'])
+    f.Enrollment.objects.create(student=visitor, course=f.Course.objects.get(slug='introduction-to-python'))
+    admin = f.User.objects.get(email='demo.admin@example.com')
+    changed = auth_client(admin).put('/api/v1/billing/admin/plans/monthly/',
+                                     {'name': 'Not for sale', 'description': '', 'price': '0.01'}, format='json')
+    assert changed.status_code == 200 and plans.offer('monthly').name == 'Not for sale'
+    uploads = upload_to(f.Course.objects.filter(instructor__email='demo.instructor@example.com').first())
+    assert all(default_storage.exists(name) for name in uploads)
+    old_files = stored_files()
+
+    with django_capture_on_commit_callbacks(execute=True):
+        output = seed(password='second-password', reset=True)
+
+    assert 'Removed 33 users' in output
+    assert not f.User.objects.filter(pk=visitor.pk).exists()
+    monthly, default = plans.offer('monthly'), plans.DEFAULTS['monthly']
+    assert (monthly.name, monthly.description, monthly.price) == (default.name, default.description, default.price)
+    # the pictures are drawn again under the same names: only files nobody points at are deleted
+    files = stored_files()
+    assert files & old_files and old_files - files
+    assert all(default_storage.exists(name) for name in files)
+    assert not any(default_storage.exists(name) for name in [*(old_files - files), *uploads])
+
+
+@pytest.mark.django_db
+def test_a_file_that_cannot_be_deleted_does_not_keep_the_others(monkeypatch, caplog):
+    names = [default_storage.save(f'course_thumbnails/{n}.png', ContentFile(b'picture')) for n in 'abc']
+    delete = default_storage.delete
+
+    def answer(name):
+        if name == names[1]:
+            raise OSError('the bucket does not answer')
+        delete(name)
+
+    monkeypatch.setattr(default_storage, 'delete', answer)
+    reset._delete_files(set(names))
+
+    assert [default_storage.exists(name) for name in names] == [False, True, False]
+    assert names[1] in caplog.text
+    monkeypatch.undo()
+    default_storage.delete(names[1])
+
+
+@pytest.mark.django_db
+def test_a_reset_that_fails_changes_nothing(monkeypatch, django_capture_on_commit_callbacks):
+    seed(password='first-password')
+    before, files = row_counts(), stored_files()
+
+    def fail(ctx):
+        raise RuntimeError('the seed stopped half way')
+
+    monkeypatch.setattr(runner, 'run', fail)
+    with django_capture_on_commit_callbacks(execute=True) as callbacks, pytest.raises(RuntimeError):
+        seed(password='second-password', reset=True)
+
+    assert row_counts() == before and callbacks == []
+    assert all(default_storage.exists(name) for name in files)
+    assert f.User.objects.get(email='demo.student@example.com').check_password('first-password')
 
 
 def test_the_cast_can_be_listed_without_a_database(capsys):

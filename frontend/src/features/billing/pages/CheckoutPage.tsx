@@ -3,12 +3,14 @@ import type { KeyboardEvent } from 'react';
 import { Check, Compass, Crown, Lock, ShieldCheck, Sparkles } from 'lucide-react';
 
 import { errorMessage } from '../../../shared/api/errors';
+import { useDemoAccounts } from '../../../shared/auth/useDemoAccounts';
 import { BRAND } from '../../../shared/brand';
 import { cn } from '../../../shared/lib/cn';
 import { formatMoney } from '../../../shared/lib/money';
 import { formatDate } from '../../../shared/lib/time';
 import { Badge } from '../../../shared/ui/Badge';
 import { Button, ButtonLink, buttonClasses } from '../../../shared/ui/Button';
+import { Callout } from '../../../shared/ui/Callout';
 import { Card, CardBody, CardHeader } from '../../../shared/ui/Card';
 import ErrorState from '../../../shared/ui/ErrorState';
 import { PageHeader } from '../../../shared/ui/PageHeader';
@@ -96,6 +98,7 @@ const PlanOption = ({ plan, selected, onSelect, onKeyDown, savings, optionRef }:
 
 const CheckoutPage = () => {
   const toast = useToast();
+  const demo = useDemoAccounts();
   const membership = useSubscription();
   const checkout = useCheckoutData();
   const createSession = useCreateCheckoutSession();
@@ -267,6 +270,13 @@ const CheckoutPage = () => {
                     <span className="text-fg-muted">Due today</span>
                     <span className="text-lg font-semibold text-fg tabular-nums">{formatMoney(currentPlan.price)}</span>
                   </div>
+                  {demo.enabled && (
+                    <Callout tone="info" title="This is a demo: nothing is charged">
+                      Pay with Stripe&apos;s test card{' '}
+                      <span className="whitespace-nowrap font-medium text-fg tabular-nums">4242 4242 4242 4242</span>, any
+                      future date and any CVC.
+                    </Callout>
+                  )}
                   <Button size="lg" block icon={Lock} loading={processing} onClick={handleProceedToCheckout}>
                     {processing ? 'Preparing checkout...' : `Continue to secure checkout`}
                   </Button>

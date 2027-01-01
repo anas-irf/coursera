@@ -1,12 +1,41 @@
 """
-HTTP middleware: security headers and the marking of the deprecated API paths.
+HTTP middleware: the guard behind an edge proxy, security headers and the marking of the
+deprecated API paths.
 """
 import logging
 
 from django.conf import settings
+from django.core.exceptions import MiddlewareNotUsed
+from django.http import JsonResponse
 from django.utils.deprecation import MiddlewareMixin
 
+from . import edge
+
 logger = logging.getLogger(__name__)
+
+
+class EdgeMiddleware(MiddlewareMixin):
+    """Lets in only what comes through the edge proxy, and takes the visitor's address from it.
+
+    Not used without ``EDGE_SECRET`` (see ``apps.core.edge``).  ``REMOTE_ADDR`` becomes the
+    address the proxy reports, so the throttles count visitors whatever ``NUM_PROXIES`` says; the
+    forwarded chain is dropped, because its hops are the proxy and the platform's router.
+    """
+
+    def __init__(self, get_response):
+        if not settings.EDGE_SECRET:
+            raise MiddlewareNotUsed('EDGE_SECRET is not set')
+        super().__init__(get_response)
+
+    def process_request(self, request):
+        if not edge.admits(request.META.get('HTTP_X_EDGE_SECRET')):
+            return JsonResponse({'error': 'This address is not public. Please use the website.',
+                                 'code': 'edge_only'}, status=403)
+        visitor = request.META.get('HTTP_X_EDGE_CLIENT_IP')
+        if visitor:
+            request.META['REMOTE_ADDR'] = visitor
+            request.META.pop('HTTP_X_FORWARDED_FOR', None)
+        return None
 
 
 class LegacyApiMiddleware(MiddlewareMixin):

@@ -26,6 +26,9 @@ export interface User {
 /** The roles the demo sign-in offers. */
 export type DemoRole = UserType;
 
+/** What a visitor can enter the demo as: a seeded account, or a brand-new student of their own. */
+export type DemoChoice = DemoRole | 'new-student';
+
 /** A seeded account the login page offers to sign in as. */
 export interface DemoAccount {
   role: DemoRole;
@@ -38,6 +41,10 @@ export interface DemoAccount {
 /** ``GET /auth/demo/``: empty and disabled unless the server runs in demo mode. */
 export interface DemoAccounts {
   enabled: boolean;
+  /** Whether a visitor may create an account: a public demo keeps sign-up closed. */
+  signup_open: boolean;
+  /** The domain in the addresses of the students made for one visitor; ``null`` outside demo mode. */
+  visitor_domain: string | null;
   accounts: DemoAccount[];
 }
 

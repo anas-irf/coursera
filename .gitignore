@@ -31,6 +31,9 @@ db.sqlite3
 media
 node_modules/
 .pnpm-store/
+# Cloudflare Worker: local state and local secrets
+.wrangler/
+.dev.vars
 # test and coverage output
 ctrf/
 coverage/

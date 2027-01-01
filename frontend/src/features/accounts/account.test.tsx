@@ -31,6 +31,7 @@ const mockedPost = jest.mocked(http.post);
 const mockedPatch = jest.mocked(http.patch);
 
 let demoEnabled: boolean;
+let signupOpen: boolean;
 
 const student: User = {
   id: 4,
@@ -60,11 +61,14 @@ beforeEach(() => {
   mockUser = student;
   mockProfile = { learning_goals: 'Data projects', interests: ['Python'] };
   demoEnabled = true;
+  signupOpen = true;
   mockedGet.mockImplementation(async (url) => {
     if (url === '/auth/demo/') {
       return {
         data: {
           enabled: demoEnabled,
+          signup_open: signupOpen,
+          visitor_domain: demoEnabled ? 'visitors.example.com' : null,
           accounts: demoEnabled
             ? [{ role: 'student', email: 'demo.student@example.com', name: 'Demo Student', headline: '' }]
             : [],
@@ -183,5 +187,24 @@ test('a shared demo account keeps its password', async () => {
   renderPage();
 
   expect(await screen.findByText('This is a shared demo account')).toBeInTheDocument();
+  expect(screen.getByText(/Create your own account to try this form/)).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Change password' })).toBeDisabled();
+});
+
+test('a visitor is not told to create an account while sign-up is closed', async () => {
+  signupOpen = false;
+  mockUser = { ...student, email: 'demo.student@example.com' };
+  renderPage();
+
+  expect(await screen.findByText('This is a shared demo account')).toBeInTheDocument();
+  expect(screen.queryByText(/Create your own account/)).not.toBeInTheDocument();
+});
+
+test('the student made for a visitor has no password to change', async () => {
+  mockUser = { ...student, email: 'student-0a1b2c@visitors.example.com' };
+  renderPage();
+
+  expect(await screen.findByText('This account was made for your visit')).toBeInTheDocument();
+  expect(screen.queryByText('This is a shared demo account')).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Change password' })).toBeDisabled();
 });

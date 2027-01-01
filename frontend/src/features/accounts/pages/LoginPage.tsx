@@ -10,8 +10,9 @@ import { BRAND } from '../../../shared/brand';
 import { errorBody, errorMessage, fieldErrors } from '../../../shared/api/errors';
 import { useAuth } from '../../../shared/auth/AuthProvider';
 import { homePathFor } from '../../../shared/auth/paths';
-import type { DemoRole } from '../../../shared/auth/types';
+import type { DemoChoice } from '../../../shared/auth/types';
 import { useDemoAccounts } from '../../../shared/auth/useDemoAccounts';
+import type { Demo } from '../../../shared/auth/useDemoAccounts';
 import { cn } from '../../../shared/lib/cn';
 import type { UserType } from '../../../shared/types';
 import { Button } from '../../../shared/ui/Button';
@@ -21,7 +22,7 @@ import { Logo } from '../../../shared/ui/Logo';
 import { SegmentedControl } from '../../../shared/ui/SegmentedControl';
 import { Spinner } from '../../../shared/ui/Spinner';
 import { ThemeToggle } from '../../../shared/ui/ThemeToggle';
-import { DEMO_ROLES } from '../components/DemoSwitcher';
+import { DEMO_CHOICES, NEW_STUDENT } from '../components/DemoSwitcher';
 import { PasswordChecklist, PasswordField, TextField } from '../components/FormFields';
 import { serverErrors, validateLogin, validateSignup } from '../lib/validation';
 import type { FieldErrors, SignupFormValues, SignupRole } from '../types';
@@ -121,13 +122,13 @@ const BrandPanel = () => (
 );
 
 interface DemoPanelProps {
-  onPick: (role: DemoRole) => void;
-  busy: DemoRole | null;
+  demo: Demo;
+  onPick: (choice: DemoChoice) => void;
+  busy: DemoChoice | null;
 }
 
 /** One click into each role of the demo (only when the server runs in demo mode). */
-const DemoPanel = ({ onPick, busy }: DemoPanelProps) => {
-  const demo = useDemoAccounts();
+const DemoPanel = ({ demo, onPick, busy }: DemoPanelProps) => {
   if (!demo.enabled) return null;
 
   return (
@@ -139,32 +140,32 @@ const DemoPanel = ({ onPick, busy }: DemoPanelProps) => {
             Explore the live demo
           </h2>
         </div>
-        <p className="mt-1 text-xs text-fg-muted">One click, no password. Each role comes with seeded courses and activity.</p>
-        <div className="mt-3 grid gap-2 sm:grid-cols-3">
-          {demo.accounts.map((account) => {
-            const role = DEMO_ROLES[account.role];
-            const Icon = role.icon;
-            const loading = busy === account.role;
+        <p className="mt-1 text-xs text-fg-muted">
+          One click, no password. Three accounts with courses and activity, or a new student of your own.
+        </p>
+        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+          {[...demo.accounts, NEW_STUDENT].map(({ role, name, headline }) => {
+            const { label, icon: Icon } = DEMO_CHOICES[role];
             return (
               <button
-                key={account.role}
+                key={role}
                 type="button"
-                onClick={() => onPick(account.role)}
+                onClick={() => onPick(role)}
                 disabled={busy !== null}
-                aria-label={`Explore as ${role.label}`}
-                title={account.headline}
+                aria-label={`Explore as ${label}`}
+                title={headline}
                 className={cn(
                   'group flex items-center gap-2.5 rounded-xl border border-line bg-surface px-3 py-2.5 text-left shadow-xs transition',
                   'hover:border-primary hover:shadow-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                  'disabled:cursor-not-allowed disabled:opacity-60 sm:flex-col sm:items-start sm:gap-2 sm:py-3'
+                  'disabled:cursor-not-allowed disabled:opacity-60'
                 )}
               >
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary-fg">
-                  {loading ? <Spinner size={16} label={null} /> : <Icon size={16} aria-hidden="true" />}
+                  {busy === role ? <Spinner size={16} label={null} /> : <Icon size={16} aria-hidden="true" />}
                 </span>
                 <span className="min-w-0">
-                  <span className="block text-sm font-semibold text-fg">{role.label}</span>
-                  <span className="block truncate text-xs text-fg-subtle">{account.name}</span>
+                  <span className="block text-sm font-semibold text-fg">{label}</span>
+                  <span className="block truncate text-xs text-fg-subtle">{name}</span>
                 </span>
               </button>
             );
@@ -183,6 +184,7 @@ const DemoPanel = ({ onPick, busy }: DemoPanelProps) => {
 
 const LoginPage = () => {
   const { login, loginAsDemo, signup } = useAuth();
+  const demo = useDemoAccounts();
   const navigate = useNavigate();
   const location = useLocation();
   const [isLogin, setIsLogin] = useState(true);
@@ -191,7 +193,7 @@ const LoginPage = () => {
   const [notice, setNotice] = useState('');
   const [errors, setErrors] = useState<FieldErrors>({});
   const [isLoading, setIsLoading] = useState(false);
-  const [demoBusy, setDemoBusy] = useState<DemoRole | null>(null);
+  const [demoBusy, setDemoBusy] = useState<DemoChoice | null>(null);
 
   // back to the page that asked for a login, else to the user's own home (the route guards send
   // a user who asked for another role's page home anyway)
@@ -254,12 +256,12 @@ const LoginPage = () => {
     }
   };
 
-  const enterDemo = async (role: DemoRole) => {
-    setDemoBusy(role);
+  const enterDemo = async (choice: DemoChoice) => {
+    setDemoBusy(choice);
     setErrors({});
     try {
-      await loginAsDemo(role);
-      navigate(homePathFor(role), { replace: true });
+      const identity = await loginAsDemo(choice);
+      navigate(homePathFor(identity.user.user_type), { replace: true });
     } catch (error) {
       setErrors({ general: errorMessage(error, 'The demo account could not be opened. Please try again.') });
       setDemoBusy(null);
@@ -301,7 +303,7 @@ const LoginPage = () => {
               </p>
             </div>
 
-            {isLogin && <DemoPanel onPick={enterDemo} busy={demoBusy} />}
+            {isLogin && <DemoPanel demo={demo} onPick={enterDemo} busy={demoBusy} />}
 
             <form onSubmit={handleSubmit} noValidate className="space-y-4">
               {notice && (
@@ -424,16 +426,23 @@ const LoginPage = () => {
               </Button>
             </form>
 
-            <p className="mt-6 text-center text-sm text-fg-muted">
-              {isLogin ? "Don't have an account? " : 'Already have an account? '}
-              <button
-                type="button"
-                onClick={switchMode}
-                className="font-semibold text-primary-fg hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
-              >
-                {isLogin ? 'Sign up' : 'Log in'}
-              </button>
-            </p>
+            {isLogin && demo.signupOpen === false && (
+              <p className="mt-6 text-center text-sm text-fg-muted">
+                New accounts are closed on this site.{demo.enabled && ' Pick one of the demo accounts above.'}
+              </p>
+            )}
+            {(!isLogin || demo.signupOpen) && (
+              <p className="mt-6 text-center text-sm text-fg-muted">
+                {isLogin ? "Don't have an account? " : 'Already have an account? '}
+                <button
+                  type="button"
+                  onClick={switchMode}
+                  className="font-semibold text-primary-fg hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
+                >
+                  {isLogin ? 'Sign up' : 'Log in'}
+                </button>
+              </p>
+            )}
           </div>
         </main>
 

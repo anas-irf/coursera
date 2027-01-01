@@ -1,5 +1,5 @@
 # Core
-Django==5.2.18
+Django==5.2.20
 djangorestframework==3.18.3
 django-cors-headers==4.9.0
 djangorestframework-simplejwt==5.5.1
@@ -11,6 +11,11 @@ daphne==4.2.3
 
 # Database
 psycopg2-binary==2.9.13
+dj-database-url==3.2.0
+
+# Uploads in object storage (Cloudflare R2 speaks the S3 protocol)
+django-storages[s3]==1.14.6
+boto3==1.45.8
 
 # Payments
 stripe==11.6.0

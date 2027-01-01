@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { MemoryRouter } from 'react-router-dom';
 
 import http from '../../shared/api/client';
+import type { DemoAccounts } from '../../shared/auth/types';
 import { createQueryClient } from '../../shared/query/client';
 import { QueryProvider } from '../../shared/query/QueryProvider';
 import { ConfirmProvider } from '../../shared/ui/ConfirmDialog';
@@ -55,12 +56,15 @@ const member: SubscriptionStatus = {
 
 let checkoutAnswer: CheckoutData | Error;
 let statusAnswer: SubscriptionStatus;
+let demoAnswer: DemoAccounts;
 
 beforeEach(() => {
   jest.clearAllMocks();
   checkoutAnswer = checkout;
   statusAnswer = nobody;
+  demoAnswer = { enabled: false, signup_open: true, visitor_domain: null, accounts: [] };
   mockedGet.mockImplementation(async (url) => {
+    if (url === '/auth/demo/') return { data: demoAnswer };
     if (url === '/billing/checkout/') {
       if (checkoutAnswer instanceof Error) throw checkoutAnswer;
       return { data: checkoutAnswer };
@@ -93,6 +97,20 @@ describe('the checkout page', () => {
     expect(screen.getByText('Save 33%')).toBeInTheDocument();
     expect(screen.getByText('$33.33 a month, billed yearly')).toBeInTheDocument();
     expect(screen.getByText('Coursera Plus Annual')).toBeInTheDocument();
+    expect(screen.queryByText(/test card/)).not.toBeInTheDocument();
+  });
+
+  test('the demo says which card to pay with', async () => {
+    demoAnswer = {
+      enabled: true,
+      signup_open: false,
+      visitor_domain: 'visitors.example.com',
+      accounts: [{ role: 'student', email: 'demo.student@example.com', name: 'Demo Student', headline: '' }],
+    };
+    renderWith(<CheckoutPage />);
+
+    expect(await screen.findByText('This is a demo: nothing is charged')).toBeInTheDocument();
+    expect(screen.getByText('4242 4242 4242 4242')).toBeInTheDocument();
   });
 
   test('a plan is chosen with a click or with the arrow keys', async () => {

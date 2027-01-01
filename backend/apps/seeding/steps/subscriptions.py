@@ -17,7 +17,6 @@ from ..data.stories import STORIES
 
 TITLE = 'Plus subscriptions'
 
-PRICE = {cycle: plans.offer(cycle).price for cycle in plans.CYCLES}
 PERIOD = {cycle: plans.PERIOD[cycle].days for cycle in plans.CYCLES}
 
 
@@ -46,7 +45,7 @@ def _payment_days(plus):
 
 def _subscribe(ctx, student, plus):
     period = PERIOD[plus.plan]
-    price = PRICE[plus.plan]
+    price = plans.offer(plus.plan).price
     start = ctx.ago(plus.since)
     payments = _payment_days(plus)
 
@@ -98,7 +97,7 @@ def settle(ctx):
 
 
 def _failed_payment(ctx, student, subscription, when):
-    price = PRICE[subscription.subscription_type]
+    price = plans.offer(subscription.subscription_type).price
     payment = StudentPlusPayment.objects.create(
         subscription=subscription, amount=price, status='failed', payment_method='stripe',
         transaction_id=f'in_seed_{student.uuid.hex[:12]}_failed')

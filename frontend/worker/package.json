@@ -1,0 +1,21 @@
+{
+  "name": "coursera-worker",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.34.6",
+  "description": "The Cloudflare Worker in front of the deployment: serves the React build, passes /api and /ws on to Django and reads the uploads from R2",
+  "scripts": {
+    "test": "node --test",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "4.177.0"
+  },
+  "pnpm": {
+    "ignoredBuiltDependencies": [
+      "esbuild",
+      "workerd"
+    ]
+  }
+}

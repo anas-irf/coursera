@@ -8,7 +8,7 @@ browser specs.
 ```
 changes ──┬─ backend-lint ────── ruff, import contracts, Django checks, model drift
           ├─ backend-test ─────── pytest + coverage on Python 3.13 / PostgreSQL 16 and 3.14 / 18
-          ├─ frontend ─────────── TypeScript, ESLint, Jest + coverage, production build
+          ├─ frontend ─────────── TypeScript, ESLint, Jest + coverage, production build, Worker tests
           ├─ e2e ──────────────── Playwright specs against the seeded stack
           ├─ workflows ────────── actionlint, zizmor
           ├─ backend-security ─── pip-audit, bandit
@@ -19,6 +19,7 @@ report ────── one test-report comment on the pull request
 previews ──── an animated image of every browser-spec recording (no write token, ffmpeg)
 recordings ── one comment: the link to the report and the videos, the images shown inline
 gate ──────── passes when every job above passed or was skipped on purpose
+deploy ────── releases the live demo (pushes to main only, after the gate, once DEPLOY_ENABLED is set)
 ```
 
 Besides `ci.yml`: `codeql.yml` (code scanning, results under *Security*), `security-audit.yml`
@@ -31,7 +32,7 @@ Besides `ci.yml`: `codeql.yml` (code scanning, results under *Security*), `secur
 |---|---|---|
 | Backend lint and contracts | ruff finds a bug pattern (`F E9 E7 B UP C4 SIM S`, see `backend/ruff.toml`), a module or class has no docstring (`D100`, `D101`), `django.http` is imported outside the HTTP adapters (`TID251`), a slice imports upwards or the domain imports DRF (`lint-imports`), `manage.py check` fails, a model changed without a migration, `manage.py check --deploy --fail-level WARNING` fails under `config.settings.prod` | `cd backend && ruff check apps config tests && lint-imports && python manage.py makemigrations --check --dry-run` |
 | Backend tests | a test fails (that includes the route table and the OpenAPI contract of v1: `tests/routes.expected.txt`, `tests/openapi.v1.yaml`), coverage drops under 90 % (`backend/.coveragerc`), the lines the pull request changes are covered under 85 % (diff coverage), `seed_dev` / `--reset` break on PostgreSQL 18 | `cd backend && python -m pytest --cov` (`TEST_DB_ENGINE=postgres` for PostgreSQL) |
-| Frontend | `tsc` reports a type error (strict, the tests included), ESLint reports anything (module boundaries, "screens use hooks, not `api.ts`", `no-console`, `any` and `@ts-ignore` included, no warnings allowed), a Jest test fails, coverage drops under the floor in `package.json`, the production build has a warning or `REACT_APP_API_URL` is not set | `cd frontend && pnpm run typecheck && pnpm run lint && pnpm run test:ci && REACT_APP_API_URL=http://localhost:8000/api/v1 pnpm run build` |
+| Frontend | `tsc` reports a type error (strict, the tests included), ESLint reports anything (module boundaries, "screens use hooks, not `api.ts`", `no-console`, `any` and `@ts-ignore` included, no warnings allowed), a Jest test fails, coverage drops under the floor in `package.json`, the production build has a warning, a test of the Cloudflare Worker fails (`frontend/worker`) | `cd frontend && pnpm run typecheck && pnpm run lint && pnpm run test:ci && pnpm run build && cd worker && node --test` |
 | Browser specs | a spec in `e2e/specs` fails twice (one retry; a spec that only passes on the retry is reported as *flaky*) | see below |
 | Workflow lint and security | `actionlint` / shellcheck find an error, `zizmor` finds a medium or worse issue (injection, over-broad permissions, an action not pinned by SHA) | `actionlint` and `zizmor --min-severity medium .` |
 | Secret scan | gitleaks finds a credential in the commits of the change (`.gitleaks.toml`) | `gitleaks git --redact .` |
@@ -46,10 +47,11 @@ numbers grow; never lower them to make a pull request pass.
 A new advisory fails every branch at once, because nothing in the code changed. One that has no
 fixed release and does not reach the application is ignored **by id** in both `pip-audit` calls
 (`ci.yml` and `security-audit.yml`, `--ignore-vuln`), with the reason written next to it; the ignore
-is removed when a fix ships. Today there is one: `CVE-2026-106454`, a ReDoS in the IMAP server of
-Twisted (`twisted.mail`), which nothing here serves (Daphne uses Twisted for HTTP and WebSockets);
-the fix is in `twisted/twisted#12788` and not released yet. Anything else that appears is fixed by
-upgrading the pinned requirement.
+is removed when a fix ships. Today there are two: `CVE-2026-106454`, a ReDoS in the IMAP server of
+Twisted (`twisted.mail`), which nothing here serves (Daphne uses Twisted for HTTP and WebSockets;
+the fix is in `twisted/twisted#12788` and not released yet), and `CVE-2026-137940`, a crash in
+Pillow's `ImageMath`, which nothing here calls (uploads are only opened and verified). Anything else
+that appears is fixed by upgrading the pinned requirement.
 
 ## The test report
 
@@ -101,6 +103,15 @@ the pull request posts nothing, and a push that touches no browser spec leaves t
 standing (it names the commit it describes). Forks and Dependabot get a read-only token and no
 comment: the text is in the summary of the *Browser specs* job.
 
+## The live demo
+
+The `deploy` job releases a push to `main` once the **CI gate** has passed: the API on Heroku, then the
+app and its Worker on Cloudflare, then it asks the site whether it answers. It is skipped unless the
+repository variable `DEPLOY_ENABLED` is `true`, takes its tokens from the environment `production`
+(which only `main` may use), and builds everything before it releases anything. A new run on `main`
+waits for the one before it instead of cancelling it, so a release is never cut in half. The set-up,
+and what to do when a release goes wrong, is in [DEPLOYMENT.md](DEPLOYMENT.md).
+
 ## Browser specs
 
 `e2e/` holds Playwright specs that run against the real stack with the development data:
@@ -108,8 +119,8 @@ comment: the text is in the summary of the *Browser specs* job.
 `demo.admin@…`, `mei.lin@…`, `noah.bennett@…` and the others listed by `seed_dev --list`).
 
 ```bash
-# once
-cd frontend && pnpm install --frozen-lockfile && pnpm run build   # the specs use the production build
+# once: the specs use the production build, here with the address of the API in terminal 1
+cd frontend && pnpm install --frozen-lockfile && REACT_APP_API_URL=http://localhost:8000/api/v1 pnpm run build
 cd ../e2e && pnpm install --frozen-lockfile && pnpm exec playwright install chromium
 
 # a freshly seeded database (the specs change data, e.g. approve a course)
@@ -154,7 +165,8 @@ Rules the specs follow:
 * Third-party actions are pinned by commit SHA with the version in a comment; Dependabot moves both.
 * Untrusted values (`github.event.*`, matrix values in shell) reach scripts through `env:`, never
   through `${{ }}` inside `run:`.
-* Every job has a `timeout-minutes`; a new pull request run cancels the previous one.
+* Every job has a `timeout-minutes`; a new pull request run cancels the previous one (on `main` it
+  waits, see *The live demo*).
 * Changing `ci.yml`, its actions or scripts runs every area, so the pipeline is tested by itself.
 
 ## Settings only an admin can change

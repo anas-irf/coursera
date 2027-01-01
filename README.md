@@ -22,9 +22,10 @@ backend/    Django 5 + DRF + Channels API         python manage.py ...
 frontend/   React 19 + TypeScript single page app pnpm start
 package.json pnpm dev starts both of them: backend on :8000, frontend on :3000
 docs/       ARCHITECTURE.md: slices, rules, how to extend; DESIGN.md: the design system
+Procfile    what Heroku runs (with requirements.txt, .python-version and .slugignore): docs/DEPLOYMENT.md
 ```
 
-Both sides are organised by the same product slices (identity, authoring, monetisation, learning, assessment, engagement, recognition, insight); see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the slices and their rules, [docs/CONVENTIONS.md](docs/CONVENTIONS.md) for how code is written, [docs/DESIGN.md](docs/DESIGN.md) for the design system (tokens, themes, components), [backend/README.md](backend/README.md) and [frontend/README.md](frontend/README.md) for each side, and [docs/CI.md](docs/CI.md) for the pipeline.
+Both sides are organised by the same product slices (identity, authoring, monetisation, learning, assessment, engagement, recognition, insight); see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the slices and their rules, [docs/CONVENTIONS.md](docs/CONVENTIONS.md) for how code is written, [docs/DESIGN.md](docs/DESIGN.md) for the design system (tokens, themes, components), [backend/README.md](backend/README.md) and [frontend/README.md](frontend/README.md) for each side, [docs/CI.md](docs/CI.md) for the pipeline, and [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for the live demo.
 
 ## Quickstart
 
@@ -152,7 +153,8 @@ start** and names every missing variable marked *required* below.
 | `CORS_ALLOWED_ORIGINS` | backend | origins of the React app; **required in production** (localhost in development) |
 | `FRONTEND_URL` | backend | where Stripe sends customers back; **required in production** |
 | `DB_ENGINE` | backend | `sqlite` or `postgres` (default) |
-| `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` | backend | PostgreSQL connection (no default password; `DB_PASSWORD` is required in production) |
+| `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` | backend | PostgreSQL connection (no default password; `DB_PASSWORD` or `DATABASE_URL` is required in production) |
+| `DATABASE_URL` | backend | the same as one URL, the way hosting platforms hand it out; replaces `DB_*`, encrypted unless it says otherwise |
 | `REDIS_URL` | backend | Channels layer; in-memory when empty (required in production unless `CHANNEL_LAYER=memory`) |
 | `BEHIND_TLS_PROXY` | backend | production only: trust the proxy's `X-Forwarded-Proto` |
 | `JWT_ACCESS_LIFETIME_MINUTES`, `JWT_REFRESH_LIFETIME_DAYS` | backend | token lifetimes (60 and 7) |
@@ -161,37 +163,45 @@ start** and names every missing variable marked *required* below.
 | `LOG_LEVEL` | backend | level of the application's loggers (`INFO`) |
 | `THROTTLE_LOGIN`, `THROTTLE_SIGNUP`, `THROTTLE_REFRESH`, `THROTTLE_MESSAGES`, `THROTTLE_UPLOADS`, `THROTTLE_PROGRESS`, `THROTTLE_ANON`, `THROTTLE_USER` | backend | request rates (`10/min` ... `1200/min`); counters are shared through `REDIS_URL` |
 | `NUM_PROXIES` | backend | reverse proxies in front of the API (0): the client address is the matching `X-Forwarded-For` hop |
+| `EDGE_SECRET` | backend, Worker | shared with the proxy in front (`frontend/worker`): requests without it are refused, and the proxy reports the client address |
+| `MAX_CONCURRENT_REQUESTS` | backend | requests handled at the same time (0: no limit); each one has a database connection of its own |
 | `API_LEGACY_ALIASES`, `API_LEGACY_SUNSET` | backend | keep the unversioned `/api/<slice>/` paths (deprecated) and announce the day they go |
 | `QUIZ_SUBMIT_GRACE_SECONDS` | backend | how late a quiz answer may arrive after its time limit (30) |
 | `COURSE_PASSING_GRADE` | backend | weighted grade that earns a certificate (60) |
 | `INSTRUCTOR_REVENUE_SHARE_PERCENT` | backend | share of the month's Plus payments that goes to instructors (40) |
 | `SEED_PASSWORD` | backend | password of the users `seed_dev` creates (random when empty) |
 | `DEMO_MODE` | backend | the one-click demo sign-in on the login page and the role switch; the demo accounts keep their password (on in development, off in production unless set) |
+| `SIGNUP_OPEN` | backend | whether visitors may create an account (`True`; `False` in production with `DEMO_MODE`, where everybody can read the list of users) |
 | `SERVE_MEDIA` | backend | let Django serve `/media/` with `DEBUG` off (a demo that runs as one process; a real deployment serves uploads from its proxy or object storage) |
+| `R2_BUCKET`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | backend | production only: keep the uploads in a Cloudflare R2 bucket instead of `backend/media` (all four or none) |
+| `UPLOAD_MEMORY_MB` | backend | uploads above this size wait on the disk instead of in memory (100) |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | backend | Stripe test secret key (no default) and webhook secret |
-| `REACT_APP_API_URL` | frontend | API base; **required for a production build** (`pnpm run build` stops without it), `http://localhost:8000/api/v1` in development; a path (`/api/v1`) when the app and the API share one origin |
+| `REACT_APP_API_URL` | frontend | API base: `http://localhost:8000/api/v1` in development, the path `/api/v1` in a production build (`frontend/.env.production`: the app and the API share one address) unless the environment names another |
 | `REACT_APP_WS_URL` | frontend | WebSocket base, derived from the API URL (or from the page, for a path) by default |
 
 `backend/.env.example` lists the rest.
 
 ## Running it as a public demo
 
-The code is ready to run as a portfolio demo; hosting it is a separate step. What an instance needs:
+The live demo runs on Heroku (the API) behind a Cloudflare Worker (the app, the uploads, one address for all of it):
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) is the guide, from the first deployment to the nightly reset. On another
+host an instance needs:
 
 1. **One site.** The session lives in `SameSite=Lax` cookies, so the app and the API must share a site: serve both
    from one origin (a proxy sends `/api`, `/ws` and `/media` to Daphne and everything else to the built app), or use
    `app.` and `api.` of one domain.
-2. **The frontend**, built once: `REACT_APP_API_URL=/api/v1 pnpm run build` for one origin (or the API's full URL),
-   then serve `frontend/build` with a fallback to `index.html`.
+2. **The frontend**, built once: `pnpm run build` for one origin (set `REACT_APP_API_URL` to the API's full URL
+   otherwise), then serve `frontend/build` with a fallback to `index.html`.
 3. **The backend** on `config.settings.prod` with `SECRET_KEY`, `ALLOWED_HOSTS`, `CORS_ALLOWED_ORIGINS` and
-   `FRONTEND_URL` (the site's origin), PostgreSQL (`DB_*`), and `REDIS_URL` or `CHANNEL_LAYER=memory` for a
-   single process. Run it with Daphne (`daphne config.asgi:application`) so WebSockets work; set `BEHIND_TLS_PROXY`
-   and `NUM_PROXIES=1` behind a TLS proxy.
+   `FRONTEND_URL` (the site's origin), PostgreSQL (`DATABASE_URL` or `DB_*`), and `REDIS_URL` or
+   `CHANNEL_LAYER=memory` for a single process. Run it with Daphne (`daphne config.asgi:application`) so WebSockets
+   work; set `BEHIND_TLS_PROXY` and `NUM_PROXIES=1` behind a TLS proxy.
 4. **Demo data**: with `DEMO_MODE=True`, run `python manage.py migrate` and then
    `python manage.py seed_dev --force --password <something long>` once. The login page then offers the three demo
-   roles; `seed_dev --reset --force` puts the world back the way it was after visitors changed it.
+   roles and a new student for every visitor who wants one; `seed_dev --reset --force` puts the world back the way
+   it was after visitors changed it, and removes their accounts. Sign-up is closed in demo mode (`SIGNUP_OPEN`).
 5. **Uploads** (the course pictures are files): keep `backend/media` on a persistent disk, and either let the proxy
-   serve `/media/` or set `SERVE_MEDIA=True`.
+   serve `/media/` or set `SERVE_MEDIA=True`; or keep them in object storage (`R2_*`).
 6. **Stripe** stays in test mode (`sk_test_...` and its webhook secret); without a key the checkout answers that the payment provider could not process the request, and everything else works.
 
 `python manage.py check --deploy` under the production settings must stay quiet (CI runs it).

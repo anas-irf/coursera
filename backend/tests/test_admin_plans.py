@@ -23,7 +23,7 @@ def test_a_fresh_platform_sells_the_built_in_plans(auth_client, admin):
          'description': 'Access to all Plus courses with monthly billing', 'price': 49.99,
          'configured': False, 'members': 0},
         {'cycle': 'yearly', 'name': 'Coursera Plus Annual',
-         'description': 'Access to all Plus courses with annual billing (Save 20%)', 'price': 399.99,
+         'description': 'Access to all Plus courses with annual billing', 'price': 399.99,
          'configured': False, 'members': 0},
     ]
 

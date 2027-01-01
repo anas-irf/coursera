@@ -4,7 +4,9 @@
     python manage.py seed_dev --reset            # remove the seeded data, then seed again
     python manage.py seed_dev --list             # print the cast, touch nothing
 
-Idempotent: running it again only creates what is missing.  All seeded users
+Idempotent: running it again only creates what is missing.  A run is one transaction, ``--reset``
+included: whoever uses the site meanwhile sees the old data until the new data is complete, and a
+run that fails changes nothing.  All seeded users
 share one password: ``--password``, else ``SEED_PASSWORD`` (backend/.env), else a
 random one that is printed once.  The data lives in ``apps/seeding/data``; the
 steps in ``apps/seeding/steps`` go through the application's own services.
@@ -61,13 +63,13 @@ class Command(BaseCommand):
         if generated:
             password = secrets.token_urlsafe(12)
 
-        if options['reset']:
-            removed = reset.reset()
-            self.stdout.write('Removed ' + ', '.join(f'{n} {label}' for label, n in removed.items()))
-
-        existing = User.objects.filter(email__in=[person.email for person in PEOPLE]).count()
         ctx = SeedContext(password=password, stdout=self.stdout)
         with transaction.atomic():
+            if options['reset']:
+                removed = reset.reset()
+                self.stdout.write('Removed ' + ', '.join(f'{n} {label}' for label, n in removed.items()))
+
+            existing = User.objects.filter(email__in=[person.email for person in PEOPLE]).count()
             # the three headline accounts, the plans and two complete courses
             call_command('seed_demo', password=password, stdout=io.StringIO())
             runner.run(ctx)

@@ -1,0 +1,7 @@
+# What Heroku leaves out: it runs the backend only (docs/DEPLOYMENT.md)
+/.github
+/backend/tests
+/docs
+/e2e
+/frontend
+/scripts
