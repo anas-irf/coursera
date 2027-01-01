@@ -36,7 +36,7 @@ except ImproperlyConfigured as error:
 names = ['DEBUG', 'SECRET_KEY', 'ALLOWED_HOSTS', 'CORS_ALLOWED_ORIGINS', 'FRONTEND_URL',
          'SECURE_SSL_REDIRECT', 'SECURE_PROXY_SSL_HEADER', 'SECURE_HSTS_SECONDS',
          'SESSION_COOKIE_SECURE', 'CSRF_COOKIE_SECURE', 'AUTH_COOKIE_SECURE',
-         'DEMO_MODE', 'SERVE_MEDIA', 'INSTALLED_APPS', 'DATABASES',
+         'DEMO_MODE', 'SERVE_MEDIA', 'INSTALLED_APPS', 'DATABASES', 'SIGNUP_OPEN',
          'USE_X_FORWARDED_HOST', 'FILE_UPLOAD_MAX_MEMORY_SIZE', 'STORAGES']
 print(json.dumps({name: getattr(module, name, None) for name in names}, default=str))
 """
@@ -178,6 +178,12 @@ def test_uploads_go_to_the_bucket_and_are_linked_on_the_site_itself(package):
     # it looks for a file of that name first: a second upload never replaces the first
     assert [request[:2] for request in outcome['requests']] == [['HEAD', key], ['PUT', key]]
     assert not [name for name in outcome['requests'][1][2] if 'checksum' in name]     # R2 refuses them
+
+
+def test_a_demo_is_closed_for_sign_up_unless_it_is_opened_on_purpose(package):
+    assert load(package, **VALID)['SIGNUP_OPEN'] is True
+    assert load(package, **VALID, DEMO_MODE='True')['SIGNUP_OPEN'] is False
+    assert load(package, **VALID, DEMO_MODE='True', SIGNUP_OPEN='True')['SIGNUP_OPEN'] is True
 
 
 def test_the_forwarded_host_is_trusted_only_behind_the_edge_proxy(package):

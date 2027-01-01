@@ -101,6 +101,10 @@ if _missing or _problems:
 if DEMO_MODE:
     INSTALLED_APPS = [*INSTALLED_APPS, 'apps.seeding']
 
+# Every visitor of a demo can open the administrator's list of users, so nobody may leave their own
+# name and address there: sign-up is closed unless it is opened on purpose.
+SIGNUP_OPEN = env_bool('SIGNUP_OPEN', not DEMO_MODE)
+
 # Behind the edge proxy the visitor's address of the site is in X-Forwarded-Host.  Only then: without
 # the secret anybody could send the header (EdgeMiddleware refuses what does not carry it).
 USE_X_FORWARDED_HOST = bool(EDGE_SECRET)

@@ -51,6 +51,7 @@ def _signed_in(request, user):
 @authentication_classes([Unauthenticated])
 @throttle_classes([SignupThrottle])
 def signup(request):
+    services.ensure_signup_open()
     serializer = SignupSerializer(data=request.data)
     if serializer.is_valid():
         # the serializer creates the user together with the role profile
@@ -190,9 +191,15 @@ def change_password(request):
 @permission_classes([AllowAny])
 @authentication_classes([Unauthenticated])
 def demo_accounts(request):
-    """Whether the demo sign-in is on, and the accounts the login page offers (none when it is off)."""
+    """Whether the demo sign-in is on, and the accounts the login page offers (none when it is off).
+
+    ``signup_open`` says whether the page may offer a new account.  The students made for one
+    visitor (``demo/new-student/``) have an address at ``visitor_domain``.
+    """
     return Response({
         'enabled': bool(settings.DEMO_MODE),
+        'signup_open': bool(settings.SIGNUP_OPEN),
+        'visitor_domain': services.VISITOR_DOMAIN if settings.DEMO_MODE else None,
         'accounts': [
             {
                 'role': role,
@@ -216,3 +223,16 @@ def demo_login(request):
     serializer = DemoLoginSerializer(data=object_body(request))
     serializer.is_valid(raise_exception=True)
     return _signed_in(request, services.demo_user(serializer.validated_data['role']))
+
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+@authentication_classes([Unauthenticated])
+@throttle_classes([SignupThrottle])
+def demo_new_student(request):
+    """Sign in as a brand-new student made for this visitor (demo mode only).
+
+    The demo student is a Plus member with a history.  This one starts from nothing, so a visitor
+    can enrol in a first course and go through the checkout.
+    """
+    return _signed_in(request, services.create_visitor())

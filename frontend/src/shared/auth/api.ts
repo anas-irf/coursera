@@ -1,5 +1,5 @@
 import api from '../api/client';
-import type { DemoAccounts, DemoRole, Identity, SignupPayload, SignupResponse } from './types';
+import type { DemoAccounts, DemoChoice, Identity, SignupPayload, SignupResponse } from './types';
 
 export const login = (email: string, password: string): Promise<Identity> =>
   api.post<Identity>('/auth/login/', { email, password }).then((response) => response.data);
@@ -19,10 +19,16 @@ export const fetchProfile = (): Promise<Identity> =>
 export const exchangeLegacyToken = (refresh: string): Promise<unknown> =>
   api.post<unknown>('/auth/token/refresh/', { refresh }).then((response) => response.data);
 
-/** Whether the demo sign-in is on, and the accounts it offers. */
+/** Whether the demo sign-in is on, the accounts it offers, and whether sign-up is open. */
 export const demoAccounts = (): Promise<DemoAccounts> =>
   api.get<DemoAccounts>('/auth/demo/').then((response) => response.data);
 
-/** Sign in as the demo account of a role (no password: the server only allows it in demo mode). */
-export const demoLogin = (role: DemoRole): Promise<Identity> =>
-  api.post<Identity>('/auth/demo/login/', { role }).then((response) => response.data);
+/**
+ * Sign in to the demo as the seeded account of a role, or as a brand-new student made for this
+ * visitor (no password: the server only allows it in demo mode).
+ */
+export const demoLogin = (choice: DemoChoice): Promise<Identity> =>
+  (choice === 'new-student'
+    ? api.post<Identity>('/auth/demo/new-student/')
+    : api.post<Identity>('/auth/demo/login/', { role: choice })
+  ).then((response) => response.data);

@@ -176,7 +176,9 @@ const PasswordForm = () => {
   const change = useChangePassword();
   const [values, setValues] = useState(EMPTY_PASSWORDS);
   const [errors, setErrors] = useState<Partial<Record<keyof typeof EMPTY_PASSWORDS, string>>>({});
-  const isDemo = Boolean(user && demo.accounts.some((account) => account.email === user.email));
+  // the accounts of the demo have no password to change: one kind is shared, the other has none
+  const demoChoice = demo.choiceOf(user);
+  const isDemo = demoChoice !== null;
 
   const set = (name: keyof typeof EMPTY_PASSWORDS) => (event: ChangeEvent<HTMLInputElement>) => {
     setValues((prev) => ({ ...prev, [name]: event.target.value }));
@@ -213,9 +215,15 @@ const PasswordForm = () => {
       <form onSubmit={handleSubmit} noValidate>
         <CardHeader title={<span id="password-title">Password</span>} description="Use at least 8 characters with a capital letter and a number." icon={KeyRound} />
         <CardBody className="space-y-4">
-          {isDemo && (
+          {demoChoice === 'new-student' && (
+            <Callout tone="info" title="This account was made for your visit">
+              It has no password. It is yours until you log out, and the next reset of the demo removes it.
+            </Callout>
+          )}
+          {isDemo && demoChoice !== 'new-student' && (
             <Callout tone="info" title="This is a shared demo account">
-              Its password stays as it is so every visitor can sign in. Create your own account to try this form.
+              Its password stays as it is so every visitor can sign in.
+              {demo.signupOpen && ' Create your own account to try this form.'}
             </Callout>
           )}
           <PasswordField

@@ -354,6 +354,9 @@ INSTRUCTOR_REVENUE_SHARE_PERCENT = env_int('INSTRUCTOR_REVENUE_SHARE_PERCENT', 4
 # Password of the users created by ``manage.py seed_dev`` (random, printed once, when empty)
 SEED_PASSWORD = env_str('SEED_PASSWORD')
 
+# Whether visitors may create an account.  prod.py closes it in demo mode unless told otherwise.
+SIGNUP_OPEN = env_bool('SIGNUP_OPEN', True)
+
 # Demo mode, for a public portfolio demo of the seeded world (never for real users): the login
 # page offers a one-click sign-in to the accounts below, and those accounts keep their password
 # so that every visitor can use them.  dev.py switches it on; a deployment opts in.

@@ -99,6 +99,15 @@ def test_the_recorded_login_address_follows_the_number_of_proxies(api, student, 
     assert student.last_login_ip == '198.51.100.9'
 
 
+def test_making_students_for_visitors_is_limited_like_signing_up(api, settings, rates):
+    settings.DEMO_MODE = True
+    rates(signup='2/hour')
+
+    codes = [api.post('/api/v1/auth/demo/new-student/').status_code for _ in range(3)]
+
+    assert codes == [200, 200, 429]
+
+
 def test_behind_the_edge_proxy_every_visitor_has_a_bucket_of_their_own(api, student, settings, rates):
     settings.EDGE_SECRET = 'a-secret-both-sides-know'
     rates(login='1/min')

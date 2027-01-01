@@ -9,6 +9,7 @@ api/v1/assessments/student/gradebook/ | GET | student-gradebook
 api/v1/assessments/submissions/<uuid:submission_uuid>/download/ | GET | download-submission-file
 api/v1/auth/demo/ | GET | demo-accounts
 api/v1/auth/demo/login/ | POST | demo-login
+api/v1/auth/demo/new-student/ | POST | demo-new-student
 api/v1/auth/login/ | POST | login
 api/v1/auth/logout/ | POST | logout
 api/v1/auth/password/ | POST | change-password
