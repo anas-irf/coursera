@@ -2,6 +2,8 @@
 
 [![CI](https://github.com/anas-irf/coursera/actions/workflows/ci.yml/badge.svg)](https://github.com/anas-irf/coursera/actions/workflows/ci.yml)
 
+**[Open the live demo](https://learning-platform.mughalanas91.workers.dev)**: one click signs you in as a student, an instructor or an administrator, without an account. Try anything: the data is reset every night.
+
 A full-stack learning platform with three roles, each with its own workspace:
 
 * **Students** browse the catalogue, enrol, learn in a course player (video, readings, timed quizzes, graded assignments), follow their grades, achievements and certificates, message instructors and classmates, and subscribe to Plus with Stripe.
@@ -183,9 +185,9 @@ start** and names every missing variable marked *required* below.
 
 ## Running it as a public demo
 
-The live demo runs on Heroku (the API) behind a Cloudflare Worker (the app, the uploads, one address for all of it):
-[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) is the guide, from the first deployment to the nightly reset. On another
-host an instance needs:
+The [live demo](https://learning-platform.mughalanas91.workers.dev) runs on Heroku (the API) behind a Cloudflare
+Worker (the app, the uploads, one address for all of it): [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) is the guide, from
+the first deployment to the nightly reset. On another host an instance needs:
 
 1. **One site.** The session lives in `SameSite=Lax` cookies, so the app and the API must share a site: serve both
    from one origin (a proxy sends `/api`, `/ws` and `/media` to Daphne and everything else to the built app), or use
